@@ -1,0 +1,36 @@
+{
+  "conditions": [
+    { "type": "contraband:flag", "flag": "blast_trim" }
+  ],
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_item_minecraft_diamond_1": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": { "items": [ { "items": [ "minecraft:diamond" ] } ] }
+    },
+    "has_item_minecraft_cobblestone_2": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": { "items": [ { "items": [ "minecraft:cobblestone" ] } ] }
+    },
+    "has_item_contraband_blast_armor_trim_smithing_template_3": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": { "items": [ { "items": [ "contraband:blast_armor_trim_smithing_template" ] } ] }
+    },
+    "has_the_recipe": {
+      "trigger": "minecraft:recipe_unlocked",
+      "conditions": { "recipe": "contraband:blast_armor_trim_smithing_template" }
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_item_minecraft_diamond_1",
+      "has_item_minecraft_cobblestone_2",
+      "has_item_contraband_blast_armor_trim_smithing_template_3"
+    ]
+  ],
+  "rewards": {
+    "recipes": [ "contraband:blast_armor_trim_smithing_template" ]
+  },
+  "sends_telemetry_event": false
+}

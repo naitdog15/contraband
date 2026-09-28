@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    {
+      "id": "contraband:barnacles",
+      "required": false
+    }
+  ]
+}

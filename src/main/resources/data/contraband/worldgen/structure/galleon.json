@@ -1,0 +1,26 @@
+{
+  "type": "contraband:galleon",
+  "biomes": "#contraband:has_galleons",
+  "spawn_overrides": {
+    "monster": {
+      "bounding_box": "piece",
+      "spawns": [
+        { "type": "minecraft:pillager", "weight": 5, "minCount": 1, "maxCount": 1 },
+        { "type": "contraband:plunderer", "weight": 7, "minCount": 1, "maxCount": 1 }
+      ]
+    }
+  },
+  "step": "surface_structures",
+  "start_pool": "contraband:galleon/start_pool",
+  "y_offset": -3,
+  "require_sea_level": true,
+  "biome_point": {
+    "continentalness": { "min": -0.92, "max": -0.48 },
+    "temperature": { "min": -2, "max": 2 },
+    "humidity": { "min": -2, "max": 2 },
+    "erosion": { "min": -2, "max": 2 },
+    "depth": { "min": -2, "max": 2 },
+    "weirdness": { "min": -2, "max": 2 },
+    "offset": 0
+  }
+}

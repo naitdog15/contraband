@@ -1,0 +1,471 @@
+plugins {
+    id 'eclipse'
+    id 'idea'
+    // Pinned deliberately: a floating range makes an offline build depend on whatever happened to
+    // be cached, and silently changes reobf/AT behaviour between machines.
+    id 'net.minecraftforge.gradle' version '6.0.54'
+    // Configures the Mixin AP (see dependencies) to write contraband.refmap.json for the jar/reobfJar.
+    // Remapped injectors (vanilla-named targets) need that refmap outside dev; remap = false ones do not.
+    // 'config' in mixin {} below also adds a --mixin.config arg to every dev run. Same version as BB/RS.
+    id 'org.spongepowered.mixin' version '0.7.38'
+}
+
+mixin {
+    add sourceSets.main, 'contraband.refmap.json'
+    config 'contraband.mixins.json'
+}
+
+def mod_version = project.hasProperty('mod_version') ? project.mod_version : '0.1.0'
+def mod_group_id = project.hasProperty('mod_group_id') ? project.mod_group_id : 'com.temog.contraband'
+def mod_id = project.hasProperty('mod_id') ? project.mod_id : 'contraband'
+def mapping_channel = project.hasProperty('mapping_channel') ? project.mapping_channel : 'official'
+def mapping_version = project.hasProperty('mapping_version') ? project.mapping_version : '1.20.1'
+def minecraft_version = project.hasProperty('minecraft_version') ? project.minecraft_version : '1.20.1'
+def forge_version = project.hasProperty('forge_version') ? project.forge_version : '47.4.10'
+def minecraft_version_range = project.hasProperty('minecraft_version_range') ? project.minecraft_version_range : '[1.20.1]'
+def forge_version_range = project.hasProperty('forge_version_range') ? project.forge_version_range : '[47,)'
+def loader_version_range = project.hasProperty('loader_version_range') ? project.loader_version_range : '[47,)'
+def supplementaries_version = project.hasProperty('supplementaries_version') ? project.supplementaries_version : '1.20-3.1.43-forge'
+def moonlight_version = project.hasProperty('moonlight_version') ? project.moonlight_version : '1.20-2.16.35-forge'
+def supplementaries_version_range = project.hasProperty('supplementaries_version_range') ? project.supplementaries_version_range : '[1.20-3.1.43,)'
+def moonlight_version_range = project.hasProperty('moonlight_version_range') ? project.moonlight_version_range : '[1.20-2.16.35,)'
+def mod_name = project.hasProperty('mod_name') ? project.mod_name : 'Contraband'
+def mod_license = project.hasProperty('mod_license') ? project.mod_license : 'All Rights Reserved'
+def mod_authors = project.hasProperty('mod_authors') ? project.mod_authors : 'Temog'
+def mod_description = project.hasProperty('mod_description') ? project.mod_description : 'A Minecraft mod.'
+
+version = mod_version
+group = mod_group_id
+
+base {
+    archivesName = mod_id
+}
+
+// Mojang ships Java 17 to end users in 1.18+, so the mod targets Java 17.
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+
+println "Java: ${System.getProperty 'java.version'}, JVM: ${System.getProperty 'java.vm.version'} (${System.getProperty 'java.vendor'}), Arch: ${System.getProperty 'os.arch'}"
+
+minecraft {
+    // Channel:   Version:
+    // official   MCVersion             Official field/method names from Mojang mapping files
+    // parchment  YYYY.MM.DD-MCVersion  Community parameter names layered on top of official
+    //
+    // You must be aware of the Mojang license when using the 'official' mappings.
+    // See https://github.com/MinecraftForge/MCPConfig/blob/master/Mojang.md
+    mappings channel: mapping_channel, version: mapping_version
+
+    // Runs ProcessResources on IDE output before launching the game.
+    copyIdeResources = true
+
+    // Access transformers are applied to the Minecraft artifact in dev; the same file ships at
+    // META-INF/accesstransformer.cfg, where Forge loads it in production. Lines use SRG names from
+    // build/createSrgToMcp/output.srg. Changing this file re-runs the Minecraft setup on the next build.
+    accessTransformer = file('src/main/resources/META-INF/accesstransformer.cfg')
+
+    runs {
+        // applies to all the run configs below
+        configureEach {
+            workingDirectory project.file('run')
+
+            // Custom log4j2.xml. Lives in tracked config/ rather than the gitignored run/ so a
+            // fresh clone still has it. toURI() rather than absolutePath: log4j parses this value
+            // as a URI first, and a bare Windows path makes it log an 'Error parsing URI' warning
+            // on every launch before falling back to file loading.
+            jvmArg "-Dlog4j.configurationFile=${project.file('config/log4j2.xml').toURI()}"
+
+            property 'forge.logging.console.level', 'info'
+
+            // Supplementaries, Moonlight and any jar dropped into run/mods_raw ship Mixin refmaps
+            // that need remapping when running against official mappings. Without this they look
+            // for SRG targets and fail.
+            property 'mixin.env.remapRefMap', 'true'
+            property 'mixin.env.refMapRemappingFile', file('build/createSrgToMcp/output.srg').absolutePath
+
+            // Explicit dev route; mixin { config } above adds the same config again (Mixin loads it once, RS/NAS logs).
+            // Production uses the manifest MixinConfigs below. mods.toml [[mixins]] is not relied on.
+            arg '-mixin.config=contraband.mixins.json'
+
+            mods {
+                "${mod_id}" {
+                    source sourceSets.main
+                }
+            }
+        }
+
+        client {
+            // Allocate enough heap for modded gameplay (chunk loading spikes, etc.)
+            jvmArgs '-Xms2G', '-Xmx6G',
+                    '-XX:+UseG1GC',
+                    '-XX:+ParallelRefProcEnabled',
+                    '-XX:MaxGCPauseMillis=50',
+                    '-XX:+UnlockExperimentalVMOptions',
+                    '-XX:+AlwaysPreTouch',
+                    '-XX:G1HeapRegionSize=8M',
+                    '-XX:G1NewSizePercent=30',
+                    '-XX:G1ReservePercent=20',
+                    '-XX:InitiatingHeapOccupancyPercent=15'
+
+            // Comma-separated list of namespaces to load gametests from. Empty = all namespaces.
+            property 'forge.enabledGameTestNamespaces', mod_id
+        }
+
+        server {
+            property 'forge.enabledGameTestNamespaces', mod_id
+            args '--nogui'
+        }
+
+        // Launches GameTestServer, runs all registered gametests, then exits.
+        gameTestServer {
+            property 'forge.enabledGameTestNamespaces', mod_id
+        }
+
+        data {
+            workingDirectory project.file('run-data')
+
+            args '--mod', mod_id, '--all', '--output', file('src/generated/resources/'), '--existing', file('src/main/resources/')
+        }
+    }
+}
+
+// Include resources generated by data generators.
+sourceSets {
+    main {
+        resources {
+            srcDir 'src/generated/resources'
+        }
+    }
+
+    // This project intentionally has no src/test tree.
+    test {
+        java.setSrcDirs([])
+        resources.setSrcDirs([])
+    }
+}
+
+// --- Dev-run mod staging: single resolved path, used by BOTH the repository declaration and the
+// sync routine, so an override can never leave the repository declaration pointing at an empty dir.
+def _stagedEnvOverride = System.getenv('STAGED_MODS_REPO_DIR')
+def stagedRunModsRepoDir = _stagedEnvOverride ? new File(_stagedEnvOverride) : layout.buildDirectory.dir('stagedRunModsRepo').get().asFile
+
+repositories {
+    // Modrinth Maven: Supplementaries and Moonlight. Deliberately a content filter, NOT
+    // exclusiveContent: fg.deobf looks up <version>_mapped_official_1.20.1 in ForgeGradle's own
+    // deobfuscating repository under this same group, and exclusiveContent would reserve the whole
+    // group for Modrinth so that lookup never happens ("Could not find ..._mapped_official_...").
+    maven {
+        name = 'Modrinth'
+        url = 'https://api.modrinth.com/maven'
+        content {
+            includeGroup 'maven.modrinth'
+        }
+    }
+
+    // JEI (dev runs only, see dependencies).
+    maven {
+        name = 'BlameJared'
+        url = 'https://maven.blamejared.com/'
+        content {
+            includeGroup 'mezz.jei'
+        }
+    }
+
+    // CurseMaven: MrCrayfish's "Configured" mod only publishes a Fabric build to Modrinth (checked against
+    // its Modrinth API listing); its Forge build is CurseForge-only. This is the same proxy Moonlight's own
+    // forge/build.gradle uses for the identical artifact (curse.maven:configured-457570:5180900), compileOnly
+    // below - see that dependency's comment for why it is never a runtime or required dep.
+    maven {
+        name = 'CurseMaven'
+        url = 'https://cursemaven.com'
+        content {
+            includeGroup 'curse.maven'
+        }
+    }
+
+    // Local Maven repo generated from jars dropped into run/mods_raw (see stageRunMods task).
+    maven {
+        url stagedRunModsRepoDir
+    }
+}
+
+dependencies {
+    // Specify the version of Minecraft to use. The "userdev" classifier is requested and set up by
+    // ForgeGradle.
+    minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
+
+    // Supplementaries and its library Moonlight. Hard dependencies in mods.toml, so 'implementation':
+    // they are on the compile classpath and load in every dev run. Modrinth version numbers, set in
+    // gradle.properties.
+    implementation fg.deobf("maven.modrinth:supplementaries:${supplementaries_version}")
+    implementation fg.deobf("maven.modrinth:moonlight:${moonlight_version}")
+
+    // Configured (MrCrayfish): only builds Contraband's in-game config screen (client/configured/ConfiguredCompat),
+    // which mirrors Supplementaries' own optional integration and is guarded at runtime by
+    // ModList.isLoaded("configured") - never a required or runtime dependency (not in mods.toml as mandatory, not
+    // added to any run/runtime configuration). Same file id Moonlight 1.20-2.16.35-forge itself compiles against
+    // (see Moonlight-1.20/forge/build.gradle), for ABI compatibility with our Moonlight version.
+    compileOnly fg.deobf("curse.maven:configured-457570:5180900")
+
+    // Mixin annotation processor: writes contraband.refmap.json for the org.spongepowered.mixin plugin.
+    annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
+
+    // MixinExtras (@WrapOperation, @ModifyExpressionValue, @Local, ...), compile time only. Forge 47 does
+    // not bundle it; at runtime it comes from the mixinextras-forge 0.3.6 that Moonlight and Supplementaries
+    // both jar-in-jar (dev runs load it from there). Only if a dev run ever reports it missing, add:
+    //   runtimeOnly "io.github.llamalad7:mixinextras-forge:0.3.6"
+    compileOnly(annotationProcessor("io.github.llamalad7:mixinextras-common:0.3.6"))
+
+    // JEI and Jade in the dev runtime only; not shipped or required. Same versions as the pack.
+    runtimeOnly fg.deobf("mezz.jei:jei-1.20.1-forge:${jei_version}")
+    runtimeOnly fg.deobf("maven.modrinth:jade:${jade_version}")
+
+    // Companion/sibling mod jars for in-dev testing, if any, go here as:
+    //   compileOnly fg.deobf('local.runmods:<modid>:<version>')
+    // after dropping the jar into run/mods_raw. See README.md.
+}
+
+// Extra mods for dev runs only (jars dropped into run/mods_raw).
+// Keeping these separate means `build`/`jar`/`reobfJar` won't resolve them.
+configurations {
+    runModsRuntime
+}
+
+def runModsDropDir = file('run/mods_raw')
+def runModsLegacyDropDir = file('run/mods')
+// If true, any jars mistakenly dropped into run/mods are moved into run/mods_raw automatically.
+def autoMoveRawMods = (project.findProperty('autoMoveRawMods')?.toString()?.toBoolean() ?: true)
+def autoDisableRawMods = (project.findProperty('autoDisableRawMods')?.toString()?.toBoolean() ?: true)
+def runModsGroupId = 'local.runmods'
+
+// Add any jars present in run/mods_raw (or run/mods, if dropped there) to the dev run classpath.
+// ForgeGradle can then deobfuscate them onto the dev mappings.
+def runModsForDev = files(
+    fileTree(dir: runModsDropDir, include: ['*.jar', '*.jar.disabled']),
+    fileTree(dir: runModsLegacyDropDir, include: ['*.jar', '*.jar.disabled'])
+)
+def runModsDeps = new LinkedHashMap<String, Map>()
+
+def parseRunModsJarToCoords = { File jarFile ->
+    def base = jarFile.name
+    if (base.endsWith('.disabled')) {
+        base = base.substring(0, base.length() - '.disabled'.length())
+    }
+    if (base.toLowerCase(Locale.ROOT).endsWith('.jar')) {
+        base = base.substring(0, base.length() - '.jar'.length())
+    }
+    if (base.isBlank()) {
+        return null
+    }
+
+    // Try splitting on '-' first; fall back to '_' for jars like realmrpg_seadwellers_2.9.9_forge_1.20.1
+    def separator = '-'
+    def parts = base.split('-')
+    if (parts.length < 2) {
+        separator = '_'
+        parts = base.split('_')
+    }
+    if (parts.length < 2) {
+        return null
+    }
+
+    // Heuristic: last segment (or suffix of segments) starting with a digit is treated as version.
+    int versionIndex = -1
+    for (int i = parts.length - 1; i >= 0; i--) {
+        if (parts[i] ==~ /\d.*/) {
+            versionIndex = i
+            break
+        }
+    }
+    if (versionIndex <= 0) {
+        return null
+    }
+
+    def name = parts[0..<versionIndex].join(separator)
+    def version = parts[versionIndex..-1].join(separator)
+
+    if (name.isBlank() || version.isBlank()) {
+        return null
+    }
+
+    return [name: name, version: version, ext: 'jar']
+}
+
+runModsForDev.files.each { File jarFile ->
+    def coords = parseRunModsJarToCoords(jarFile)
+    if (coords != null) {
+        runModsDeps.put(coords.name as String, coords)
+    }
+}
+
+runModsDeps.values().each { Map coords ->
+    dependencies.add('runModsRuntime', fg.deobf("${runModsGroupId}:${coords.name}:${coords.version}"))
+}
+
+def syncStagedRunModsRepo = {
+    // Ensure the raw mods folder exists.
+    if (!runModsDropDir.exists()) {
+        runModsDropDir.mkdirs()
+    }
+
+    // If jars were dropped into run/mods, move them into run/mods_raw so Forge doesn't load them
+    // "raw". This keeps a clean, explicit inventory of modpack jars in run/mods_raw.
+    if (autoDisableRawMods && autoMoveRawMods && runModsLegacyDropDir.exists()) {
+        fileTree(dir: runModsLegacyDropDir, include: ['*.jar', '*.jar.disabled']).files.each { File jarFile ->
+            def outName = jarFile.name
+            if (outName.endsWith('.disabled')) {
+                outName = outName.substring(0, outName.length() - '.disabled'.length())
+            }
+            def target = new File(runModsDropDir, outName)
+            if (!target.exists()) {
+                jarFile.renameTo(target)
+            } else {
+                // If a file already exists in mods_raw, prefer it and keep the dropped copy as a backup.
+                jarFile.renameTo(new File(runModsDropDir, outName + '.dup'))
+            }
+        }
+    }
+
+    if (stagedRunModsRepoDir.exists()) {
+        delete(stagedRunModsRepoDir)
+    }
+    stagedRunModsRepoDir.mkdirs()
+
+    // Build a minimal local Maven repo so ForgeGradle can deobfuscate (remap) these jars.
+    def groupPath = runModsGroupId.replace('.', '/')
+    fileTree(dir: runModsDropDir, include: ['*.jar', '*.jar.disabled']).files.each { File jarFile ->
+        def coords = parseRunModsJarToCoords(jarFile)
+        if (coords == null) {
+            return
+        }
+
+        def artifactDir = new File(stagedRunModsRepoDir, "${groupPath}/${coords.name}/${coords.version}")
+        artifactDir.mkdirs()
+
+        def jarOut = new File(artifactDir, "${coords.name}-${coords.version}.jar")
+        copy {
+            from(jarFile)
+            into(artifactDir)
+            rename { _ -> jarOut.name }
+        }
+
+        def pomOut = new File(artifactDir, "${coords.name}-${coords.version}.pom")
+        pomOut.text = """<?xml version=\"1.0\" encoding=\"UTF-8\"?>
+<project xmlns=\"http://maven.apache.org/POM/4.0.0\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"
+         xsi:schemaLocation=\"http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd\">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>${runModsGroupId}</groupId>
+  <artifactId>${coords.name}</artifactId>
+  <version>${coords.version}</version>
+  <packaging>jar</packaging>
+</project>
+"""
+    }
+}
+
+// fg.deobf dependencies resolve before task execution, so the local staged repo must already
+// exist during configuration for a clean runClient invocation to succeed.
+syncStagedRunModsRepo()
+
+tasks.register('stageRunMods') {
+    group = 'forgegradle'
+    description = 'Stages run/mods_raw/*.jar for fg.deobf. Optionally migrates any jars from run/mods into run/mods_raw.'
+
+    inputs.files(files(
+            fileTree(dir: runModsDropDir, include: ['*.jar', '*.jar.disabled']),
+            fileTree(dir: runModsLegacyDropDir, include: ['*.jar', '*.jar.disabled'])
+    ))
+    outputs.dir(stagedRunModsRepoDir)
+
+    doLast {
+        syncStagedRunModsRepo()
+    }
+}
+
+tasks.matching { it.name.startsWith('prepareRun') }.configureEach {
+    dependsOn(tasks.named('stageRunMods'))
+}
+
+// Running runClient/runServer directly does not necessarily execute prepareRun* tasks.
+// Ensure the staged local Maven repo is refreshed before any run task resolves runtimeClasspath.
+tasks.matching { it.name == 'runClient' || it.name == 'runServer' || it.name == 'runData' || it.name == 'runGameTestServer' }.configureEach {
+    dependsOn(tasks.named('stageRunMods'))
+}
+
+// fg.deobf-backed dependencies from run/mods_raw are resolved while compileJava calculates
+// its classpath, so the staged local Maven repo must exist before Java compilation begins.
+tasks.withType(JavaCompile).configureEach {
+    dependsOn(tasks.named('stageRunMods'))
+}
+
+// Attach the run-only modpack jars to the actual dev run tasks' classpath.
+['runClient', 'runServer', 'runData', 'runGameTestServer'].each { String runTaskName ->
+    tasks.matching { it.name == runTaskName }.configureEach {
+        if (it.hasProperty('classpath')) {
+            it.classpath += configurations.runModsRuntime
+        }
+    }
+}
+
+def sharedReplaceProperties = [
+    minecraft_version            : minecraft_version,
+    minecraft_version_range      : minecraft_version_range,
+    forge_version                : forge_version,
+    forge_version_range          : forge_version_range,
+    loader_version_range         : loader_version_range,
+    supplementaries_version_range: supplementaries_version_range,
+    moonlight_version_range      : moonlight_version_range,
+    mod_id                       : mod_id,
+    mod_name                     : mod_name,
+    mod_license                  : mod_license,
+    mod_version                  : mod_version,
+    mod_authors                  : mod_authors,
+    mod_description              : mod_description,
+]
+
+// Expands all declared replace properties in the specified resource targets. A missing property is
+// a build error.
+tasks.named('processResources', ProcessResources).configure {
+    inputs.properties sharedReplaceProperties
+
+    filesMatching(['META-INF/mods.toml', 'pack.mcmeta']) {
+        expand sharedReplaceProperties + [project: project]
+    }
+}
+
+tasks.named('jar', Jar).configure {
+    manifest {
+        attributes([
+            'Specification-Title'     : mod_id,
+            'Specification-Vendor'    : mod_authors,
+            'Specification-Version'   : '1',
+            'Implementation-Title'    : mod_id,
+            'Implementation-Version'  : project.version,
+            'Implementation-Vendor'   : mod_authors,
+            'Implementation-Timestamp': new Date().format("yyyy-MM-dd'T'HH:mm:ssZ"),
+            'MixinConfigs'            : 'contraband.mixins.json'
+        ])
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    // ResourceLocation(String, String/path) is @Deprecated(forRemoval=true) in Mojang's 1.20.1
+    // official mappings, but the replacement (fromNamespaceAndPath) doesn't exist until 1.20.5.
+    options.compilerArgs << '-Xlint:-removal' << '-Xlint:-deprecation' << '-Xlint:-unchecked'
+}
+
+// Dev-env auto-publish - copies the built jar into ../../_dev-env/mods when the workspace dev
+// environment exists; safe no-op otherwise.
+def devEnvModsDir = project.file('../../_dev-env/mods')
+def devEnvJar = tasks.named('jar', Jar).flatMap { it.archiveFile }
+tasks.register('publishToDevEnv') {
+    dependsOn tasks.named('jar')
+    mustRunAfter tasks.named('reobfJar')
+    onlyIf { devEnvModsDir.isDirectory() }
+    doLast {
+        copy { from devEnvJar; into devEnvModsDir }
+        println "published ${devEnvJar.get().asFile.name} to _dev-env/mods"
+    }
+}
+tasks.named('build') { finalizedBy 'publishToDevEnv' }
+tasks.named('assemble') { finalizedBy 'publishToDevEnv' }

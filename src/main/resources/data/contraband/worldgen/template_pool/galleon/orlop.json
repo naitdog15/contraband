@@ -1,0 +1,23 @@
+{
+  "fallback": "minecraft:empty",
+  "elements": [
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "contraband:dry_single_pool_element",
+        "location": "contraband:galleon/orlop_room01",
+        "processors": "contraband:galleon",
+        "projection": "rigid"
+      }
+    },
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "contraband:dry_single_pool_element",
+        "location": "contraband:galleon/orlop_room02",
+        "processors": "contraband:galleon",
+        "projection": "rigid"
+      }
+    }
+  ]
+}

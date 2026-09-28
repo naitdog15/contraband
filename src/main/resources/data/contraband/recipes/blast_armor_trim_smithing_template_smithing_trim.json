@@ -1,0 +1,9 @@
+{
+  "conditions": [
+    { "type": "contraband:flag", "flag": "blast_trim" }
+  ],
+  "type": "minecraft:smithing_trim",
+  "addition": { "tag": "minecraft:trim_materials" },
+  "base": { "tag": "minecraft:trimmable_armor" },
+  "template": { "item": "contraband:blast_armor_trim_smithing_template" }
+}

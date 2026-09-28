@@ -1,0 +1,14 @@
+{
+  "replace": false,
+  "values": [
+    "contraband:cannon_boat_oak",
+    "contraband:cannon_boat_spruce",
+    "contraband:cannon_boat_birch",
+    "contraband:cannon_boat_jungle",
+    "contraband:cannon_boat_acacia",
+    "contraband:cannon_boat_cherry",
+    "contraband:cannon_boat_dark_oak",
+    "contraband:cannon_boat_mangrove",
+    "contraband:cannon_raft_bamboo"
+  ]
+}

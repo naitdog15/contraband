@@ -1,0 +1,18 @@
+{
+  "replace": false,
+  "values": [
+    {"id": "#minecraft:dirt", "required": false},
+    {"id": "#minecraft:sand", "required": false},
+    {"id": "#forge:sand", "required": false},
+    {"id": "minecraft:farmland", "required": false},
+    {"id": "minecraft:dirt_path", "required": false},
+    {"id": "#minecraft:leaves", "required": false},
+    {"id": "minecraft:moss_block", "required": false},
+    {"id": "#minecraft:ice", "required": false},
+    {"id": "#minecraft:snow", "required": false},
+    {"id": "#minecraft:wart_blocks", "required": false},
+    {"id": "minecraft:mangrove_roots", "required": false},
+    {"id": "#forge:glass", "required": false},
+    {"id": "#minecraft:impermeable", "required": false}
+  ]
+}

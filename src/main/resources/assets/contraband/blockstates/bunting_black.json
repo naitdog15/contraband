@@ -1,0 +1,11 @@
+{
+  "variants": {
+    "axis=x": {
+      "model": "contraband:block/buntings/black_ceiling",
+      "y": 90
+    },
+    "axis=z": {
+      "model": "contraband:block/buntings/black_ceiling"
+    }
+  }
+}

@@ -1,0 +1,57 @@
+{
+  "block.blackboard.draw": {
+    "sounds": [
+      "contraband:block/draw1",
+      "contraband:block/draw2",
+      "contraband:block/draw3",
+      "contraband:block/draw4",
+      "contraband:block/draw5",
+      "contraband:block/draw6",
+      "contraband:block/draw7",
+      "contraband:block/draw8"
+    ],
+    "subtitle": "subtitles.supplementaries.blackboard.draw"
+  },
+  "block.blackboard.draw_complete": {
+    "sounds": [
+      "contraband:block/draw_complete1",
+      "contraband:block/draw_complete2",
+      "contraband:block/draw_complete3",
+      "contraband:block/draw_complete4"
+    ],
+    "subtitle": "subtitles.supplementaries.blackboard.draw"
+  },
+  "entity.plunderer.ambient": {
+    "sounds": [ "contraband:entity/plunderer/idle1", "contraband:entity/plunderer/idle2", "contraband:entity/plunderer/idle3", "contraband:entity/plunderer/idle4" ],
+    "subtitle": "subtitles.contraband.plunderer.ambient"
+  },
+  "entity.plunderer.hurt": {
+    "sounds": [ "contraband:entity/plunderer/hurt1", "contraband:entity/plunderer/hurt2", "contraband:entity/plunderer/hurt3", "contraband:entity/plunderer/hurt4" ],
+    "subtitle": "subtitles.contraband.plunderer.hurt"
+  },
+  "entity.plunderer.death": {
+    "sounds": [ "contraband:entity/plunderer/death1", "contraband:entity/plunderer/death2" ],
+    "subtitle": "subtitles.contraband.plunderer.death"
+  },
+  "entity.plunderer.celebrate": {
+    "sounds": [ "contraband:entity/plunderer/celebrate1", "contraband:entity/plunderer/celebrate2", "contraband:entity/plunderer/celebrate3", "contraband:entity/plunderer/celebrate4" ],
+    "subtitle": "subtitles.contraband.plunderer.celebrate"
+  },
+  "entity.parrot.imitate.plunderer": {
+    "sounds": [
+      {
+        "name": "contraband:entity.plunderer.ambient",
+        "type": "event",
+        "pitch": 1.8,
+        "volume": 0.4
+      }
+    ],
+    "subtitle": "subtitles.contraband.entity.parrot.imitate.plunderer"
+  },
+  "block.note_block.imitate.spider": {
+    "sounds": [
+      { "name": "minecraft:entity.spider.ambient", "type": "event" }
+    ],
+    "subtitle": "subtitles.entity.spider.ambient"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "parent": "minecraft:recipes/root",
+  "conditions": [
+    { "type": "supplementaries:flag", "flag": "cannon" },
+    { "type": "contraband:flag", "flag": "cannon_boat" }
+  ],
+  "criteria": {
+    "has_cannon": { "trigger": "minecraft:inventory_changed", "conditions": { "items": [ { "items": ["supplementaries:cannon"] } ] } },
+    "has_boat": { "trigger": "minecraft:inventory_changed", "conditions": { "items": [ { "items": ["minecraft:cherry_boat"] } ] } },
+    "has_the_recipe": { "trigger": "minecraft:recipe_unlocked", "conditions": { "recipe": "contraband:cannon_boat_cherry" } }
+  },
+  "requirements": [ [ "has_the_recipe", "has_cannon", "has_boat" ] ],
+  "rewards": { "recipes": [ "contraband:cannon_boat_cherry" ] },
+  "sends_telemetry_event": false
+}

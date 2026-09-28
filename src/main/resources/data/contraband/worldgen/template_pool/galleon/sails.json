@@ -1,0 +1,41 @@
+{
+  "fallback": "minecraft:empty",
+  "elements": [
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "contraband:dry_single_pool_element",
+        "location": "contraband:galleon/sail01",
+        "processors": "contraband:galleon",
+        "projection": "rigid"
+      }
+    },
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "contraband:dry_single_pool_element",
+        "location": "contraband:galleon/sail02",
+        "processors": "contraband:galleon",
+        "projection": "rigid"
+      }
+    },
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "contraband:dry_single_pool_element",
+        "location": "contraband:galleon/sail03",
+        "processors": "contraband:galleon",
+        "projection": "rigid"
+      }
+    },
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "contraband:dry_single_pool_element",
+        "location": "contraband:galleon/sail04",
+        "processors": "minecraft:empty",
+        "projection": "rigid"
+      }
+    }
+  ]
+}

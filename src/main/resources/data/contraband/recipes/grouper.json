@@ -1,0 +1,29 @@
+{
+  "conditions": [
+    {
+      "type": "contraband:flag",
+      "flag": "grouper"
+    }
+  ],
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "pattern": [
+    "111",
+    "2#2",
+    "111"
+  ],
+  "key": {
+    "#": {
+      "item": "minecraft:redstone"
+    },
+    "1": {
+      "item": "minecraft:prismarine"
+    },
+    "2": {
+      "item": "minecraft:sea_lantern"
+    }
+  },
+  "result": {
+    "item": "contraband:grouper"
+  }
+}

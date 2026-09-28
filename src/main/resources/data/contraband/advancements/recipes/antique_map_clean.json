@@ -1,0 +1,48 @@
+{
+  "parent": "minecraft:recipes/root",
+  "conditions": [
+    {
+      "type": "supplementaries:flag",
+      "flag": "antique_ink"
+    },
+    {
+      "type": "supplementaries:flag",
+      "flag": "soap"
+    },
+    {
+      "type": "contraband:flag",
+      "flag": "antique_ink_cleaning"
+    }
+  ],
+  "criteria": {
+    "has_item_supplementaries_soap_1": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "supplementaries:soap"
+            ]
+          }
+        ]
+      }
+    },
+    "has_the_recipe": {
+      "trigger": "minecraft:recipe_unlocked",
+      "conditions": {
+        "recipe": "contraband:antique_map_clean"
+      }
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_item_supplementaries_soap_1"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "contraband:antique_map_clean"
+    ]
+  }
+}

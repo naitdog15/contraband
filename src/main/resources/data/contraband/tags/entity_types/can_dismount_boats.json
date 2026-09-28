@@ -1,0 +1,11 @@
+{
+  "replace": false,
+  "values": [
+    "#minecraft:raiders",
+    { "id": "#contraband:illagers", "required": false },
+    "minecraft:vex",
+    "minecraft:blaze",
+    "minecraft:enderman",
+    { "id": "ntrials:breeze", "required": false }
+  ]
+}

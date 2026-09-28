@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    "minecraft:boat",
+    "minecraft:chest_boat",
+    { "id": "snowyspirit:sled", "required": false },
+    { "id": "#snowyspirit:sleds", "required": false }
+  ]
+}

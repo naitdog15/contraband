@@ -1,0 +1,10 @@
+{
+  "replace": false,
+  "values": [
+    {"id": "revampedvillages:desert_village", "required": false},
+    {"id": "revampedvillages:plains_village", "required": false},
+    {"id": "revampedvillages:savanna_village", "required": false},
+    {"id": "revampedvillages:snowy_village", "required": false},
+    {"id": "revampedvillages:taiga_village", "required": false}
+  ]
+}

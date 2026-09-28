@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    { "item": "supplementaries:cannon" },
+    { "item": "minecraft:dark_oak_boat" }
+  ],
+  "result": { "item": "contraband:cannon_boat_dark_oak", "count": 1 },
+  "conditions": [
+    { "type": "supplementaries:flag", "flag": "cannon" },
+    { "type": "contraband:flag", "flag": "cannon_boat" }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "contraband:block/buntings/orange_wall"
+    },
+    "facing=east": {
+      "model": "contraband:block/buntings/orange_wall",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "contraband:block/buntings/orange_wall",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "contraband:block/buntings/orange_wall",
+      "y": 270
+    }
+  }
+}

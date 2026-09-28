@@ -1,0 +1,9 @@
+{
+  "type": "contraband:barnacles_multiface_growth",
+  "config": {
+    "block": "contraband:barnacles",
+    "cant_be_placed_on": "#contraband:barnacles_blacklist",
+    "chance_of_spreading": 1.0,
+    "search_range": 20
+  }
+}

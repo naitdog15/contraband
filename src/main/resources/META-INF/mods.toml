@@ -1,0 +1,74 @@
+modLoader="javafml"
+loaderVersion="${loader_version_range}"
+license="${mod_license}"
+
+[[mods]]
+modId="${mod_id}"
+version="${mod_version}"
+displayName="${mod_name}"
+authors="${mod_authors}"
+description='''${mod_description}'''
+
+[[dependencies.${mod_id}]]
+modId="forge"
+mandatory=true
+versionRange="${forge_version_range}"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.${mod_id}]]
+modId="minecraft"
+mandatory=true
+versionRange="${minecraft_version_range}"
+ordering="NONE"
+side="BOTH"
+
+# Supplementaries is the mod this one extends, and Moonlight is its library. Both are hard
+# dependencies, so their classes can be used from common code without a presence check. The floors
+# are the versions Contraband compiles against. No upper pin is a policy choice: later releases are
+# declared, not tested. require=1 only flags a vanished injection point, when its target class loads.
+[[dependencies.${mod_id}]]
+modId="supplementaries"
+mandatory=true
+versionRange="${supplementaries_version_range}"
+ordering="AFTER"
+side="BOTH"
+
+[[dependencies.${mod_id}]]
+modId="moonlight"
+mandatory=true
+versionRange="${moonlight_version_range}"
+ordering="AFTER"
+side="BOTH"
+
+# Optional pack mods. Their classes are never imported: content is resolved by registry id at
+# runtime (quark:gold_bars for the Galleon; ntrials breeze rod, wind charge and flag patterns).
+[[dependencies.${mod_id}]]
+modId="quark"
+mandatory=false
+versionRange="[0,)"
+ordering="AFTER"
+side="BOTH"
+
+[[dependencies.${mod_id}]]
+modId="ntrials"
+mandatory=false
+versionRange="[0,)"
+ordering="AFTER"
+side="BOTH"
+
+# MrCrayfish's "Configured" mod: only used to build Contraband's in-game config screen
+# (client/configured/ConfiguredCompat), guarded at runtime by ModList.isLoaded("configured"). Its
+# own mods.toml/CurseForge relations don't declare a real dependency block for it either (checked
+# both Supplementaries' and Moonlight's own mods.toml: neither has one), so this mirrors the
+# quark/ntrials shape above rather than a literal Supplementaries block. Client only: the
+# integration is never touched on a dedicated server.
+[[dependencies.${mod_id}]]
+modId="configured"
+mandatory=false
+versionRange="[0,)"
+ordering="AFTER"
+side="CLIENT"
+
+[[mixins]]
+config="contraband.mixins.json" # not relied on: production loads the manifest MixinConfigs, dev the args

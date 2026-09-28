@@ -1,0 +1,23 @@
+{
+  "conditions": [
+    { "type": "contraband:flag", "flag": "blast_trim" }
+  ],
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_blast_armor_trim_smithing_template": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": { "items": [ { "items": [ "contraband:blast_armor_trim_smithing_template" ] } ] }
+    },
+    "has_the_recipe": {
+      "trigger": "minecraft:recipe_unlocked",
+      "conditions": { "recipe": "contraband:blast_armor_trim_smithing_template_smithing_trim" }
+    }
+  },
+  "requirements": [
+    [ "has_the_recipe", "has_blast_armor_trim_smithing_template" ]
+  ],
+  "rewards": {
+    "recipes": [ "contraband:blast_armor_trim_smithing_template_smithing_trim" ]
+  },
+  "sends_telemetry_event": false
+}

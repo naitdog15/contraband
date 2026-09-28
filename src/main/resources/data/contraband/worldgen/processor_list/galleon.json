@@ -1,0 +1,1 @@
+{"processors":[{"processor_type":"contraband:remove_disabled_blocks"},{"processor_type":"contraband:gold_bars_upgrade"},{"processor_type":"contraband:cannon_rotation","reroll_items":true}]}

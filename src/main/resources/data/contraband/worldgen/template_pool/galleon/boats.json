@@ -1,0 +1,120 @@
+{
+  "fallback": "minecraft:empty",
+  "elements": [
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:feature_pool_element",
+        "feature": {
+          "placement": [],
+          "feature": {
+            "config": {
+              "entity": "minecraft:boat",
+              "data": {
+                "boat_type": "dark_oak",
+                "loot_table": "contraband:loot/galleon/cannon"
+              },
+              "passengers": [
+                "contraband:plunderer",
+                "minecraft:pillager"
+              ],
+              "spread": 4,
+              "attempts": 4,
+              "projection": "terrain_matching"
+            },
+            "type": "contraband:spawn_entity_with_passengers"
+          }
+        },
+        "projection": "rigid"
+      }
+    },
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:feature_pool_element",
+        "feature": {
+          "placement": [],
+          "feature": {
+            "config": {
+              "entity": "minecraft:boat",
+              "data": {
+                "boat_type": "dark_oak",
+                "loot_table": "contraband:loot/galleon/cannon"
+              },
+              "passengers": [
+                "contraband:plunderer"
+              ],
+              "spread": 4,
+              "attempts": 4,
+              "projection": "terrain_matching"
+            },
+            "type": "contraband:spawn_entity_with_passengers"
+          }
+        },
+        "projection": "rigid"
+      }
+    },
+    {
+      "weight": 2,
+      "element": {
+        "element_type": "minecraft:feature_pool_element",
+        "feature": {
+          "placement": [],
+          "feature": {
+            "config": {
+              "entity": "contraband:cannon_boat",
+              "data": {
+                "boat_type": "dark_oak",
+                "initial_cannonballs": {
+                  "type": "minecraft:uniform",
+                  "value": {
+                    "min_inclusive": 8,
+                    "max_inclusive": 16
+                  }
+                }
+              },
+              "passengers": [
+                "contraband:plunderer"
+              ],
+              "spread": 4,
+              "attempts": 4,
+              "projection": "terrain_matching"
+            },
+            "type": "contraband:spawn_entity_with_passengers"
+          }
+        },
+        "projection": "rigid"
+      }
+    },
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:feature_pool_element",
+        "feature": {
+          "placement": [],
+          "feature": {
+            "config": {
+              "entity": "minecraft:boat",
+              "data": {
+                "boat_type": "dark_oak",
+                "loot_table": "contraband:loot/galleon/cannon"
+              },
+              "passengers": [],
+              "spread": 4,
+              "attempts": 4,
+              "projection": "terrain_matching"
+            },
+            "type": "contraband:spawn_entity_with_passengers"
+          }
+        },
+        "projection": "rigid"
+      }
+    },
+    {
+      "weight": 2,
+      "element": {
+        "element_type": "minecraft:empty_pool_element"
+      }
+    }
+  ]
+}

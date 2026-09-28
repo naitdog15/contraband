@@ -1,0 +1,32 @@
+# Gradle / build
+.gradle/
+build/
+out/
+bin/
+eclipse/
+# Dev runtime (regenerable; jars in run/mods_raw are local-only test deps)
+run/
+runs/
+run-data/
+run_cached/
+# Logs
+logs/
+*.log
+crash-reports/
+# OS / IDE
+.DS_Store
+Thumbs.db
+.idea/
+*.iml
+# Docs, plans and AI instruction files live in ../../_reference/contraband/ - never committed
+# (workspace rule: no .md in repo except README.md; see _context/rules/workflow.md "Repo hygiene")
+/docs/
+/CLAUDE.md
+/AGENTS.md
+/*.md
+!/README.md
+.claude/
+# Reference material lives in ../../_reference/ - never committed
+reference/
+references/
+reference_package/

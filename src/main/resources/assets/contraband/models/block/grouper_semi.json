@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "particle": "contraband:block/grouper/grouper_side",
+    "down": "contraband:block/grouper/grouper_top",
+    "up": "contraband:block/grouper/grouper_top",
+    "north": "contraband:block/grouper/grouper_front_semi",
+    "south": "contraband:block/grouper/grouper_back_semi",
+    "east": "contraband:block/grouper/grouper_side",
+    "west": "contraband:block/grouper/grouper_side"
+  }
+}

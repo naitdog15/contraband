@@ -1,0 +1,6 @@
+{
+  "replace": false,
+  "values": [
+    {"id": "#supplementaries:un_moveable_by_ropes", "required": false}
+  ]
+}

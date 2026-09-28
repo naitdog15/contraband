@@ -1,0 +1,38 @@
+{
+  "conditions": [
+    {
+      "type": "supplementaries:flag",
+      "flag": "slingshot"
+    },
+    {
+      "type": "contraband:flag",
+      "flag": "angry_birds"
+    }
+  ],
+  "parent": "minecraft:husbandry/root",
+  "display": {
+    "icon": {
+      "item": "supplementaries:slingshot"
+    },
+    "title": {
+      "translate": "advancements.contraband.angry_birds.title"
+    },
+    "description": {
+      "translate": "advancements.contraband.angry_birds.description"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": true
+  },
+  "criteria": {
+    "unlock": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "requirements": [
+    [
+      "unlock"
+    ]
+  ]
+}

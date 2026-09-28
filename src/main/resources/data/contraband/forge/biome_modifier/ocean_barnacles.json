@@ -1,0 +1,6 @@
+{
+  "type": "forge:add_features",
+  "biomes": "#contraband:has_barnacles",
+  "features": "contraband:ocean_barnacles",
+  "step": "vegetal_decoration"
+}

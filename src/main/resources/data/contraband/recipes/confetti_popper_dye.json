@@ -1,0 +1,10 @@
+{
+  "type": "contraband:confetti_dye",
+  "category": "misc",
+  "ingredient": { "item": "supplementaries:confetti_popper" },
+  "max_colors": 4,
+  "conditions": [
+    { "type": "supplementaries:flag", "flag": "confetti_popper" },
+    { "type": "contraband:flag", "flag": "confetti" }
+  ]
+}

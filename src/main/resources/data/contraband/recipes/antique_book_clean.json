@@ -1,0 +1,18 @@
+{
+  "type": "contraband:antique_book_clean",
+  "category": "misc",
+  "conditions": [
+    {
+      "type": "supplementaries:flag",
+      "flag": "antique_ink"
+    },
+    {
+      "type": "supplementaries:flag",
+      "flag": "soap"
+    },
+    {
+      "type": "contraband:flag",
+      "flag": "antique_ink_cleaning"
+    }
+  ]
+}

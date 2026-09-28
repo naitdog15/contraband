@@ -1,0 +1,7 @@
+{
+  "asset_id": "contraband:blast",
+  "description": {
+    "translate": "trim_pattern.contraband.blast"
+  },
+  "template_item": "contraband:blast_armor_trim_smithing_template"
+}

@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    { "item": "supplementaries:cannon" },
+    { "item": "minecraft:bamboo_raft" }
+  ],
+  "result": { "item": "contraband:cannon_raft_bamboo", "count": 1 },
+  "conditions": [
+    { "type": "supplementaries:flag", "flag": "cannon" },
+    { "type": "contraband:flag", "flag": "cannon_boat" }
+  ]
+}
