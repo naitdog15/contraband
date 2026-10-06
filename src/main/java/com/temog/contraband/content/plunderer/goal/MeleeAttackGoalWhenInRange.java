@@ -3,8 +3,12 @@
 // CombatRangePolicy.meleeEligible, replacing the old fixed-FOLLOW_RANGE check (this class is Plunderer-only).
 package com.temog.contraband.content.plunderer.goal;
 
+import com.temog.contraband.content.plunderer.PlundererEntity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.PathfinderMob;
+import com.temog.contraband.config.ContrabandConfig;
 import net.minecraft.world.entity.ai.goal.MeleeAttackGoal;
+import net.minecraft.world.entity.vehicle.Boat;
 
 public class MeleeAttackGoalWhenInRange extends MeleeAttackGoal {
 
@@ -19,6 +23,7 @@ public class MeleeAttackGoalWhenInRange extends MeleeAttackGoal {
         // target.
         return CombatRangePolicy.meleeEligible(this.mob, this.mob.getTarget())
                 && !CombatRangePolicy.isCoPassenger(this.mob, this.mob.getTarget())
+                && !seaPursuit()
                 && super.canUse();
     }
 
@@ -26,6 +31,13 @@ public class MeleeAttackGoalWhenInRange extends MeleeAttackGoal {
     public boolean canContinueToUse() {
         return CombatRangePolicy.meleeEligible(this.mob, this.mob.getTarget())
                 && !CombatRangePolicy.isCoPassenger(this.mob, this.mob.getTarget())
+                && !seaPursuit()
                 && super.canContinueToUse();
+    }
+
+    /** W3: a boat driver chasing a target at sea is BoatPursuitGoal's case (same priority, registered first). */
+    private boolean seaPursuit() {
+        LivingEntity target = this.mob.getTarget();
+        return target != null && this.mob instanceof PlundererEntity p && BoatPursuitGoal.canPursue(p, target);
     }
 }

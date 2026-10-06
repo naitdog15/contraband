@@ -45,13 +45,19 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import net.minecraftforge.event.ForgeEventFactory;
 
 import com.temog.contraband.content.cannonboat.CannonBoatEntity;
+import com.temog.contraband.Contraband;
 import com.temog.contraband.content.plunderer.PlundererEntity;
+import com.temog.contraband.content.plunderer.PlundererVariant;
 import net.mehvahdjukaar.supplementaries.reg.ModRegistry;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class SpawnEntityWithPassengersFeature extends Feature<SpawnEntityWithPassengersFeature.Config> {
+
+    private static final Set<String> WARNED_VARIANTS = ConcurrentHashMap.newKeySet();
 
     public SpawnEntityWithPassengersFeature() { super(Config.CODEC); }
 
@@ -107,8 +113,16 @@ public class SpawnEntityWithPassengersFeature extends Feature<SpawnEntityWithPas
         }
         if (!hasRoom(level, vehicle)) return false;                              // H11 guard, WorldGenLevel only
         DifficultyInstance difficulty = level.getCurrentDifficultyAt(pos);
+        // Optional "variant": pre-set before finalizeSpawn so PlundererEntity keeps it instead of rolling.
+        PlundererVariant variant = config.variant().map(id -> {
+            if (PlundererVariant.isKnown(id)) return PlundererVariant.byId(id);
+            if (WARNED_VARIANTS.add(id))
+                Contraband.LOGGER.warn("SpawnEntityWithPassengersFeature: unknown plunderer variant '{}', ignoring", id);
+            return null;
+        }).orElse(null);
         for (Entity e : vehicle.getSelfAndPassengers().toList()) {
             if (e instanceof Mob mob) {
+                if (variant != null && mob instanceof PlundererEntity p) p.setVariant(variant);
                 if (config.persistent()) mob.setPersistenceRequired();
                 ForgeEventFactory.onFinalizeSpawn(mob, level, difficulty, MobSpawnType.STRUCTURE, null, null);
                 if (mob.isSpawnCancelled()) {
@@ -165,7 +179,7 @@ public class SpawnEntityWithPassengersFeature extends Feature<SpawnEntityWithPas
 
     public record Config(EntityType<?> entity, List<EntityType<?>> passengers, int spread,
                          StructureTemplatePool.Projection projection, int attempts, RuleTest groundRule,
-                         boolean persistent, ExtraData data) implements FeatureConfiguration {
+                         boolean persistent, ExtraData data, Optional<String> variant) implements FeatureConfiguration {
 
         /** Strict: BuiltInRegistries.ENTITY_TYPE.byNameCodec() turns an unknown id into a pig (correction 1). */
         static final Codec<EntityType<?>> ENTITY = ResourceLocation.CODEC.comapFlatMap(Config::entityById, EntityType::getKey);
@@ -183,7 +197,8 @@ public class SpawnEntityWithPassengersFeature extends Feature<SpawnEntityWithPas
                 StrOpt.of(Codec.intRange(1, 64), "attempts", 1).forGetter(Config::attempts),
                 StrOpt.of(RuleTest.CODEC, "ground_rule", AlwaysTrueTest.INSTANCE).forGetter(Config::groundRule),
                 StrOpt.of(Codec.BOOL, "persistent", true).forGetter(Config::persistent),
-                StrOpt.of(ExtraData.CODEC, "data", ExtraData.EMPTY).forGetter(Config::data)
+                StrOpt.of(ExtraData.CODEC, "data", ExtraData.EMPTY).forGetter(Config::data),
+                StrOpt.of(Codec.STRING, "variant").forGetter(Config::variant)
         ).apply(i, Config::new));
     }
 

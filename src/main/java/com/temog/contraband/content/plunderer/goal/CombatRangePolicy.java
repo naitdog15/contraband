@@ -6,12 +6,15 @@
 // PillagerCannonBoatFeature, A3b) always keeps its configured baseline range regardless of this class.
 package com.temog.contraband.content.plunderer.goal;
 
+import com.temog.contraband.config.ContrabandConfig;
 import com.temog.contraband.content.plunderer.PlundererEntity;
+import com.temog.contraband.content.plunderer.nav.ShipPathNavigation;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.raid.Raider;
 import net.minecraft.world.entity.vehicle.Boat;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 
 public final class CombatRangePolicy {
     private CombatRangePolicy() {}
@@ -40,9 +43,24 @@ public final class CombatRangePolicy {
         return target != null && target.isPassenger();
     }
 
-    /** S3: shooter.getY() - target.getY() >= 4. A target ABOVE the shooter uses S1/S2 normally. */
+    /** S3: shooter.getY() - target.getY() >= 4. A target ABOVE the shooter uses S1/S2 normally.
+     *  W2: never "below" when both are aboard the shooter's own galleon (walk down to it, see {@link #isAboardSameShip}). */
     public static boolean isBelow(LivingEntity shooter, LivingEntity target) {
-        return shooter.getY() - target.getY() >= BELOW_DY;
+        return shooter.getY() - target.getY() >= BELOW_DY && !isAboardSameShip(shooter, target);
+    }
+
+    /**
+     * W2: shooter and target both on foot inside the shooter's galleon: walk to it, never cannon your own ship.
+     * A "no sky above the target" test was rejected: a player under a 1x1 hatch gets sky light 15 and would stay
+     * "below" (a safe spot), and it would change shore behaviour. The ship box is the per-mob cached lookup
+     * (PlundererEntity#getCurrentShip, one structure lookup per 40 ticks), so this is a field read per call.
+     */
+    public static boolean isAboardSameShip(LivingEntity shooter, LivingEntity target) {
+        if (!(shooter instanceof PlundererEntity p) || !ContrabandConfig.Plunderer.SHIP_PATHING.get()) return false;
+        if (shooter.isPassenger() || target.isPassenger() || target.isInWater()) return false;
+        if (!target.onGround() || isFlying(target)) return false;   // flying, gliding or airborne: the box also covers airspace
+        BoundingBox box = p.getShipBox();
+        return box != null && box.isInside(shooter.blockPosition()) && box.isInside(target.blockPosition());
     }
 
     /** S3: a Player target with active creative/spectator flight or an open elytra glide. */
@@ -54,7 +72,9 @@ public final class CombatRangePolicy {
         return isBelow(shooter, target) || isFlying(target);
     }
 
-    private static double meleeRange(LivingEntity target) {
+    private static double meleeRange(LivingEntity shooter, LivingEntity target) {
+        // W2: aboard the same galleon a crewman walks the whole hull (ShipPathNavigation's search reach) to a target.
+        if (isAboardSameShip(shooter, target)) return ShipPathNavigation.MIN_SEARCH_RANGE;
         return isMounted(target) ? MOUNTED_MELEE_RANGE : MELEE_RANGE;
     }
 
@@ -69,13 +89,23 @@ public final class CombatRangePolicy {
     /**
      * S1-S3: true only when melee may start or continue - used identically for both (MeleeAttackGoalWhenInRange has
      * no separate start/continue distance). {@code !below && !flying && in melee range} (S3's own wording); a null
-     * or dead target is never eligible.
+     * or dead target is never eligible. W2: the range is 32 when both are aboard the shooter's galleon.
      */
     public static boolean meleeEligible(LivingEntity shooter, LivingEntity target) {
         if (target == null || !target.isAlive()) return false;
         if (belowOrFlying(shooter, target)) return false;
-        double range = meleeRange(target);
+        double range = meleeRange(shooter, target);
         return shooter.distanceToSqr(target) <= range * range;
+    }
+
+    /**
+     * Gunner rifle gate: alive, not below/flying (the block cannon owns those) and within 18 blocks, the melee band
+     * edge, whether or not the target is mounted, so beyond it the cannon logic keeps ownership.
+     */
+    public static boolean rifleEligible(LivingEntity shooter, LivingEntity target) {
+        if (target == null || !target.isAlive()) return false;
+        if (belowOrFlying(shooter, target)) return false;
+        return shooter.distanceToSqr(target) <= MELEE_RANGE * MELEE_RANGE;
     }
 
     /**
@@ -85,6 +115,7 @@ public final class CombatRangePolicy {
      */
     public static boolean canStartBlockCannon(LivingEntity shooter, LivingEntity target) {
         if (target == null || !target.isAlive()) return false;
+        if (isAboardSameShip(shooter, target)) return false;   // W2: never cannon your own ship
         if (belowOrFlying(shooter, target)) return true;
         double range = cannonStartRange(target);
         return shooter.distanceToSqr(target) > range * range;
@@ -93,6 +124,7 @@ public final class CombatRangePolicy {
     /** S1/S2 continue gate for {@link UseCannonBlockGoal}; same S3 any-distance override as {@link #canStartBlockCannon}. */
     public static boolean canContinueBlockCannon(LivingEntity shooter, LivingEntity target) {
         if (target == null || !target.isAlive()) return false;
+        if (isAboardSameShip(shooter, target)) return false;   // W2
         if (belowOrFlying(shooter, target)) return true;
         double range = cannonKeepRange(target);
         return shooter.distanceToSqr(target) > range * range;

@@ -2,7 +2,7 @@
   "fallback": "minecraft:empty",
   "elements": [
     {
-      "weight": 4,
+      "weight": 3,
       "element": {
         "element_type": "minecraft:feature_pool_element",
         "feature": {
@@ -18,18 +18,267 @@
       }
     },
     {
+      "weight": 4,
+      "element": {
+        "element_type": "minecraft:list_pool_element",
+        "elements": [
+          {
+            "element_type": "minecraft:feature_pool_element",
+            "feature": {
+              "placement": [],
+              "feature": {
+                "config": {
+                  "entity": "contraband:plunderer",
+                  "spread": 3,
+                  "attempts": 8,
+                  "ground_rule": {
+                    "predicate_type": "minecraft:tag_match",
+                    "tag": "minecraft:planks"
+                  }
+                },
+                "type": "contraband:spawn_entity_with_passengers"
+              }
+            },
+            "projection": "rigid"
+          },
+          {
+            "element_type": "minecraft:feature_pool_element",
+            "feature": {
+              "placement": [],
+              "feature": {
+                "config": {
+                  "entity": "contraband:plunderer",
+                  "spread": 3,
+                  "attempts": 8,
+                  "ground_rule": {
+                    "predicate_type": "minecraft:tag_match",
+                    "tag": "minecraft:planks"
+                  }
+                },
+                "type": "contraband:spawn_entity_with_passengers"
+              }
+            },
+            "projection": "rigid"
+          }
+        ],
+        "projection": "rigid"
+      }
+    },
+    {
+      "weight": 3,
+      "element": {
+        "element_type": "minecraft:list_pool_element",
+        "elements": [
+          {
+            "element_type": "minecraft:feature_pool_element",
+            "feature": {
+              "placement": [],
+              "feature": {
+                "config": {
+                  "entity": "contraband:plunderer",
+                  "spread": 3,
+                  "attempts": 8,
+                  "ground_rule": {
+                    "predicate_type": "minecraft:tag_match",
+                    "tag": "minecraft:planks"
+                  }
+                },
+                "type": "contraband:spawn_entity_with_passengers"
+              }
+            },
+            "projection": "rigid"
+          },
+          {
+            "element_type": "minecraft:feature_pool_element",
+            "feature": {
+              "placement": [],
+              "feature": {
+                "config": {
+                  "entity": "contraband:plunderer",
+                  "spread": 3,
+                  "attempts": 8,
+                  "ground_rule": {
+                    "predicate_type": "minecraft:tag_match",
+                    "tag": "minecraft:planks"
+                  }
+                },
+                "type": "contraband:spawn_entity_with_passengers"
+              }
+            },
+            "projection": "rigid"
+          },
+          {
+            "element_type": "minecraft:feature_pool_element",
+            "feature": {
+              "placement": [],
+              "feature": {
+                "config": {
+                  "entity": "contraband:plunderer",
+                  "spread": 3,
+                  "attempts": 8,
+                  "ground_rule": {
+                    "predicate_type": "minecraft:tag_match",
+                    "tag": "minecraft:planks"
+                  }
+                },
+                "type": "contraband:spawn_entity_with_passengers"
+              }
+            },
+            "projection": "rigid"
+          }
+        ],
+        "projection": "rigid"
+      }
+    },
+    {
       "weight": 1,
       "element": {
-        "element_type": "minecraft:feature_pool_element",
-        "feature": {
-          "placement": [],
-          "feature": {
-            "config": {
-              "entity": "minecraft:pillager"
+        "element_type": "minecraft:list_pool_element",
+        "elements": [
+          {
+            "element_type": "minecraft:feature_pool_element",
+            "feature": {
+              "placement": [],
+              "feature": {
+                "config": {
+                  "entity": "contraband:plunderer",
+                  "spread": 3,
+                  "attempts": 8,
+                  "ground_rule": {
+                    "predicate_type": "minecraft:tag_match",
+                    "tag": "minecraft:planks"
+                  }
+                },
+                "type": "contraband:spawn_entity_with_passengers"
+              }
             },
-            "type": "contraband:spawn_entity_with_passengers"
+            "projection": "rigid"
+          },
+          {
+            "element_type": "minecraft:feature_pool_element",
+            "feature": {
+              "placement": [],
+              "feature": {
+                "config": {
+                  "entity": "contraband:plunderer",
+                  "spread": 3,
+                  "attempts": 8,
+                  "ground_rule": {
+                    "predicate_type": "minecraft:tag_match",
+                    "tag": "minecraft:planks"
+                  }
+                },
+                "type": "contraband:spawn_entity_with_passengers"
+              }
+            },
+            "projection": "rigid"
+          },
+          {
+            "element_type": "minecraft:feature_pool_element",
+            "feature": {
+              "placement": [],
+              "feature": {
+                "config": {
+                  "entity": "contraband:plunderer",
+                  "spread": 3,
+                  "attempts": 8,
+                  "ground_rule": {
+                    "predicate_type": "minecraft:tag_match",
+                    "tag": "minecraft:planks"
+                  }
+                },
+                "type": "contraband:spawn_entity_with_passengers"
+              }
+            },
+            "projection": "rigid"
+          },
+          {
+            "element_type": "minecraft:feature_pool_element",
+            "feature": {
+              "placement": [],
+              "feature": {
+                "config": {
+                  "entity": "contraband:plunderer",
+                  "spread": 3,
+                  "attempts": 8,
+                  "ground_rule": {
+                    "predicate_type": "minecraft:tag_match",
+                    "tag": "minecraft:planks"
+                  }
+                },
+                "type": "contraband:spawn_entity_with_passengers"
+              }
+            },
+            "projection": "rigid"
           }
-        },
+        ],
+        "projection": "rigid"
+      }
+    },
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:list_pool_element",
+        "elements": [
+          {
+            "element_type": "minecraft:feature_pool_element",
+            "feature": {
+              "placement": [],
+              "feature": {
+                "config": {
+                  "entity": "contraband:plunderer",
+                  "variant": "captain",
+                  "spread": 3,
+                  "attempts": 8,
+                  "ground_rule": {
+                    "predicate_type": "minecraft:tag_match",
+                    "tag": "minecraft:planks"
+                  }
+                },
+                "type": "contraband:spawn_entity_with_passengers"
+              }
+            },
+            "projection": "rigid"
+          },
+          {
+            "element_type": "minecraft:feature_pool_element",
+            "feature": {
+              "placement": [],
+              "feature": {
+                "config": {
+                  "entity": "contraband:plunderer",
+                  "spread": 3,
+                  "attempts": 8,
+                  "ground_rule": {
+                    "predicate_type": "minecraft:tag_match",
+                    "tag": "minecraft:planks"
+                  }
+                },
+                "type": "contraband:spawn_entity_with_passengers"
+              }
+            },
+            "projection": "rigid"
+          },
+          {
+            "element_type": "minecraft:feature_pool_element",
+            "feature": {
+              "placement": [],
+              "feature": {
+                "config": {
+                  "entity": "contraband:plunderer",
+                  "spread": 3,
+                  "attempts": 8,
+                  "ground_rule": {
+                    "predicate_type": "minecraft:tag_match",
+                    "tag": "minecraft:planks"
+                  }
+                },
+                "type": "contraband:spawn_entity_with_passengers"
+              }
+            },
+            "projection": "rigid"
+          }
+        ],
         "projection": "rigid"
       }
     },

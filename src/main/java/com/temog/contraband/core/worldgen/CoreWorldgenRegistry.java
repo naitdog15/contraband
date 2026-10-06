@@ -36,6 +36,10 @@ public final class CoreWorldgenRegistry {
     public static final RegistryObject<StructureProcessorType<CannonRotationProcessor>> CANNON_ROTATION =
             ContrabandRegistries.STRUCTURE_PROCESSORS.register("cannon_rotation",
                     () -> () -> CannonRotationProcessor.CODEC);
+    /** W4: vanilla bells in rotated/mirrored templates (the galleon mast bell); BellBlock does not rotate itself. */
+    public static final RegistryObject<StructureProcessorType<BellRotationProcessor>> BELL_ROTATION =
+            ContrabandRegistries.STRUCTURE_PROCESSORS.register("bell_rotation",
+                    () -> () -> BellRotationProcessor.CODEC);
 
     /** Force class-load from {@link CoreWorldgenFeature#init}; the static fields above must run before RegisterEvent.
      *  Named to match the F1.5 registry-bootstrap precedent (CONVENTIONS s4 item 3). */

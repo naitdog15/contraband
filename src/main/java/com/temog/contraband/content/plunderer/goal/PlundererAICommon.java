@@ -2,10 +2,12 @@
 package com.temog.contraband.content.plunderer.goal;
 
 import com.temog.contraband.content.cannonboat.CannonBoatEntity;
+import com.temog.contraband.content.plunderer.PlundererEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.vehicle.Boat;
 import net.minecraft.world.level.Level;
@@ -165,5 +167,25 @@ public final class PlundererAICommon {
      */
     public static boolean isWatersidePile(Level level, BlockPos pilePos) {
         return findWatersideCell(level, pilePos) != null;
+    }
+
+    // ---- W3: hunting villagers at sea ----
+
+    /** W3: "at sea" = riding a floating Boat, or swimming in water (boat passengers never report isInWater). */
+    public static boolean isAtSea(LivingEntity e) {
+        if (e.getVehicle() instanceof Boat boat) return boat.isInWater();
+        return e.isInWater() && e.level().getFluidState(e.blockPosition().below()).is(FluidTags.WATER);
+    }
+
+    public static final int SEA_HUNT_LEASH = 64;        // horizontal blocks from ShipHomePos
+    public static final int SEA_HUNT_LEASH_KEEP = 72;   // hysteresis for canContinueToUse
+
+    /** W3: no ship home means no leash (FOLLOW/spyglass range caps it); else target within radius of the home centre. */
+    public static boolean withinSeaLeash(PlundererEntity mob, LivingEntity target, int radius) {
+        BlockPos home = mob.getShipHomePos();
+        if (home == null) return true;
+        double dx = target.getX() - (home.getX() + 0.5D);
+        double dz = target.getZ() - (home.getZ() + 0.5D);
+        return dx * dx + dz * dz <= (double) radius * radius;
     }
 }

@@ -5,8 +5,7 @@
     "monster": {
       "bounding_box": "piece",
       "spawns": [
-        { "type": "minecraft:pillager", "weight": 5, "minCount": 1, "maxCount": 1 },
-        { "type": "contraband:plunderer", "weight": 7, "minCount": 1, "maxCount": 1 }
+        { "type": "contraband:plunderer", "weight": 12, "minCount": 2, "maxCount": 4 }
       ]
     }
   },

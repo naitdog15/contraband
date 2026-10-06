@@ -104,7 +104,7 @@ public class SeatedMeleeGoal extends Goal {
         }
     }
 
-    private static void haltBoat(Boat boat) {
+    static void haltBoat(Boat boat) {
         Vec3 delta = boat.getDeltaMovement();
         boat.setDeltaMovement(0.0, delta.y, 0.0);
     }

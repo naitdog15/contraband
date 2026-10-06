@@ -431,6 +431,14 @@ public final class ContrabandConfig {
         public static Supplier<Boolean> USE_CANNON_BOATS;   // A2d
         public static Supplier<Double> SOLO_BOAT_SPEED;
         public static Supplier<Double> CREW_BOAT_SPEED;
+        public static Supplier<Boolean> CAPTAIN_MINIBOSS;
+        public static Supplier<Boolean> CAPTAIN_CREW_CALL;
+        public static Supplier<Boolean> GUNNER_RIFLE;
+        public static Supplier<Boolean> WEAPONS_ENABLED;
+        public static Supplier<Boolean> SHIP_PATHING;   // W2
+        public static Supplier<Boolean> HUNT_AT_SEA;   // W3
+        public static Supplier<Boolean> SHIP_ALARM;   // W5
+        public static Supplier<Boolean> SHIP_BELL_REVEAL;   // W5
 
         static void init(ConfigBuilder b) {
             b.push("plunderer");
@@ -456,6 +464,35 @@ public final class ContrabandConfig {
             CREW_BOAT_SPEED = b.comment("Multiplier of vanilla player rowing speed for a boat carrying two Plunderers "
                             + "(driver + lookout).")
                     .define("crew_boat_speed", 1.0, 0.0, 4.0);
+            CAPTAIN_MINIBOSS = b.comment("The Plunderer Captain fights as a mini-boss: boss bar, telegraphed Shadow Step and "
+                            + "Cutlass Flurry, and a phase change at half health. Off: the Captain is a plain melee "
+                            + "plunderer with a cutlass.")
+                    .define("captain_miniboss", true);
+            CAPTAIN_CREW_CALL = b.comment("The Captain may call temporary crew plunderers mid-fight (at most 8 per Captain). "
+                            + "Off: no crew calls.")
+                    .define("captain_crew_call", true);
+            GUNNER_RIFLE = b.comment("Gunners aim and fire a Flintlock Rifle at targets within 18 blocks, with a "
+                            + "telegraphed aim. Off: Gunners with rifles only use the butt-stroke.")
+                    .define("gunner_rifle", true);
+            WEAPONS_ENABLED = b.comment("The Plunderer's Cutlass abilities (backstab, lunge, shadow step) and the Flintlock "
+                            + "Rifle work for players and appear in the creative tab. Off: both items still exist "
+                            + "but their special abilities do nothing.")
+                    .define("weapons_enabled", true);
+            SHIP_PATHING = b.comment("Plunderers open wooden doors, plan longer paths, and climb ladders and hatches to "
+                            + "reach targets on another deck of their galleon. Off: vanilla walking only.")
+                    .define("ship_pathing", true);   // W2
+            HUNT_AT_SEA = b.comment("Plunderers spot villagers in boats or swimming at sea up to 70 blocks away (within 64 "
+                            + "blocks of their ship), chase boats with their own boats and fight boat to boat. Off: villagers "
+                            + "are only targeted within 18 blocks, as before.")
+                    .define("hunt_at_sea", true);   // W3
+            SHIP_ALARM = b.comment("When a Plunderer Captain sees a threat on his galleon he pipes all hands and rings the "
+                            + "ship's bell (or just pipes if he can't reach one). Every Plunderer aboard then knows where "
+                            + "intruders are for 30 seconds, even through walls, and comes up on deck. Off: no alarm.")
+                    .define("ship_alarm", true);   // W5
+            SHIP_BELL_REVEAL = b.comment("A player ringing a bell on a galleon also raises the alarm, but makes every "
+                            + "Plunderer aboard glow for 10 seconds. At most once every 10 seconds per ship. Off: galleon "
+                            + "bells behave like normal bells.")
+                    .define("ship_bell_reveal", true);   // W5
             Galleon.init(b);   // C1 -- matches 3.9.9's functional.cannon.plunderer.galleon exactly
             PlundererCannons.init(b);   // A2c
             b.pop();

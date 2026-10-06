@@ -45,6 +45,17 @@ public class UseCannonBlockGoal extends MoveToBlockGoal {
     private int atCannonTicks;
     private int ticksSinceShot;
 
+    // Galleon rim fix: a cannon that stays ready and aimed but keeps refusing to fire (MountedCannonAi's
+    // line-of-fire gate, its aim limits, or no ballistic solution) is dropped and skipped for a while, so the crew
+    // switches to another cannon or back to melee instead of camping it. Not ticksSinceShot: that keeps counting
+    // through the reload and would abandon every cannon right after a normal shot.
+    private static final int MAX_REFUSED_TICKS = 60;
+    private static final int REJECTED_CANNON_TICKS = 200;
+
+    private final java.util.Map<BlockPos, Long> rejected = new java.util.HashMap<>();   // refused cannon -> skip-until tick
+    private int refusedTicks;
+    private boolean giveUp;
+
     @Nullable
     private BlockCannonAdapter cannon;
 
@@ -120,6 +131,8 @@ public class UseCannonBlockGoal extends MoveToBlockGoal {
         this.atCannonTicks = 0;
         this.ticksSinceShot = 0;
         this.igniteCannonCooldown = 0;
+        this.refusedTicks = 0;
+        this.giveUp = false;
         this.cannon = null;
 
         if (this.mob.level() instanceof ServerLevel level) {
@@ -133,6 +146,7 @@ public class UseCannonBlockGoal extends MoveToBlockGoal {
 
     @Override
     public boolean canContinueToUse() {
+        if (this.giveUp) return false;
         if (!PlundererCannonsFeature.isActive()) return false;
         // Separate from canUse() (S1: "continuation must not call canUse()") - canContinueBlockCannon uses the
         // wider CANNON_KEEP/MOUNTED_CANNON_KEEP threshold, not the start threshold above.
@@ -167,6 +181,16 @@ public class UseCannonBlockGoal extends MoveToBlockGoal {
         if (!(this.mob.level() instanceof ServerLevel level)) return false;
 
         BlockPos origin = this.mob.blockPosition();
+        long now = level.getGameTime();
+        this.rejected.values().removeIf(until -> now >= until);
+        // Prefer the cannon on the target's side: walk distance plus cannon-to-target distance, so the gun across
+        // the deck (whose shot would cross the ship) loses to the near-side one.
+        LivingEntity target = this.mob.getTarget();
+        Vec3 targetPos = target != null && target.isAlive() ? target.position() : null;
+        Comparator<BlockPos> order = targetPos != null
+                ? Comparator.comparingDouble((BlockPos pos) ->
+                        Math.sqrt(pos.distSqr(origin)) + Math.sqrt(pos.distToCenterSqr(targetPos)))
+                : Comparator.comparingDouble((BlockPos pos) -> pos.distSqr(origin));
         PoiType usable = PlundererCannonsRegistry.USABLE_CANNON.get();
         List<BlockPos> found = level.getPoiManager()
                 .getInRange(
@@ -176,7 +200,8 @@ public class UseCannonBlockGoal extends MoveToBlockGoal {
                         PoiManager.Occupancy.ANY
                 )
                 .map(PoiRecord::getPos)
-                .sorted(Comparator.comparingDouble((BlockPos pos) -> pos.distSqr(origin)))
+                .filter(pos -> !this.rejected.containsKey(pos))
+                .sorted(order)
                 .toList();
 
         for (BlockPos pos : found) {
@@ -271,9 +296,16 @@ public class UseCannonBlockGoal extends MoveToBlockGoal {
                     );
                 } else {
                     this.mob.getLookControl().setLookAt(target);
+                    // Ready = our own ignite cooldown AND the tile's fuse/cooldown are over (fuse 40 + cooldown 60
+                    // by default can outlast the 50-80 tick ignite cooldown); only then does a refusal count.
+                    boolean ready = canShoot && !activeCannon.isFiring() && !activeCannon.isOnCooldown();
                     if (aimAndShoot(activeCannon, this.mob, target, canShoot)) {
                         this.igniteCannonCooldown = this.shootCooldown();
                         this.ticksSinceShot = 0;
+                        this.refusedTicks = 0;
+                    } else if (ready && ++this.refusedTicks > MAX_REFUSED_TICKS) {
+                        this.rejected.put(activeCannon.blockPos(), this.mob.level().getGameTime() + REJECTED_CANNON_TICKS);
+                        this.giveUp = true;
                     }
                 }
             }

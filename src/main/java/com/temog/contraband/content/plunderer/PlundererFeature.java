@@ -4,6 +4,8 @@
 package com.temog.contraband.content.plunderer;
 
 import com.temog.contraband.config.ContrabandConfig;
+import com.temog.contraband.content.plunderer.alarm.ShipBellEvents;
+import com.temog.contraband.content.plunderer.weapon.PlundererWeaponFeature;
 import com.temog.contraband.registry.ContrabandCreativeTabs;
 
 import net.minecraft.core.BlockPos;
@@ -16,6 +18,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ServerLevelAccessor;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.entity.SpawnPlacements;
+import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.EntityAttributeCreationEvent;
 import net.minecraftforge.event.entity.SpawnPlacementRegisterEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
@@ -29,6 +32,8 @@ public final class PlundererFeature {
         modBus.addListener(PlundererFeature::onSpawnPlacements);
         ContrabandCreativeTabs.addAfter(CreativeModeTabs.SPAWN_EGGS, () -> Items.PILLAGER_SPAWN_EGG,
                 PlundererRegistry.PLUNDERER_SPAWN_EGG, PlundererFeature::enabled);
+        PlundererWeaponFeature.init(modBus);
+        MinecraftForge.EVENT_BUS.addListener(ShipBellEvents::onVanillaGameEvent);   // W5: player-rung galleon bell
     }
 
     public static boolean enabled() { return ContrabandConfig.Plunderer.ENABLED.get(); }

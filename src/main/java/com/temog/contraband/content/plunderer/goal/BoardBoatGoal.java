@@ -1,6 +1,9 @@
 // Ported from Supplementaries 3.9.9 net/mehvahdjukaar/supplementaries/common/entities/goals/BoardBoatGoal.java (Supplementaries Team License 1.5; redistribution permitted by the owner, see README credits). Changes: AT-widened Entity.canAddPassenger/canRide instead of an accessor mixin, a config enable supplier, and the boardable-boat finder exposed as a static helper (B2: SummonBoatGoal reuses it verbatim to decide whether a reserve boat may be summoned).
 package com.temog.contraband.content.plunderer.goal;
 
+import com.temog.contraband.config.ContrabandConfig;
+import com.temog.contraband.content.plunderer.PlundererCannonsFeature;
+import com.temog.contraband.content.plunderer.PlundererEntity;
 import com.temog.contraband.registry.ContrabandTags;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -105,13 +108,26 @@ public class BoardBoatGoal extends Goal {
         if (this.mob.getVehicle() != null) return false;
         if (this.needsCaptain && !this.mob.isInWater()) return false;
         LivingEntity target = this.mob.getTarget();
-        boolean selfOrTargetInWater = this.mob.isInWater() || (target != null && target.isInWater());
+        boolean selfOrTargetInWater = this.mob.isInWater() || (target != null && (target.isInWater() || seaTarget(target)));
         if (target != null && !selfOrTargetInWater) return false;
         if (this.mob.getRandom().nextInt(this.tryInterval) == 0) {
             this.boat = getNearestBoardableBoat();
             return this.boat != null;
         }
         return false;
+    }
+
+    /**
+     * W3: a target riding a boat (never isInWater) or swimming far off counts as "in water" for a Plunderer, but
+     * only when it is beyond 6 blocks, not a cannon-deck case, and inside the sea leash.
+     */
+    private boolean seaTarget(LivingEntity target) {
+        if (!(this.mob instanceof PlundererEntity p) || !ContrabandConfig.Plunderer.HUNT_AT_SEA.get()) return false;
+        if (!PlundererAICommon.isAtSea(target)) return false;
+        double dx = target.getX() - p.getX(), dz = target.getZ() - p.getZ();
+        if (dx * dx + dz * dz <= 36.0D) return false;
+        if (PlundererCannonsFeature.isActive() && CombatRangePolicy.isBelow(p, target)) return false;
+        return PlundererAICommon.withinSeaLeash(p, target, PlundererAICommon.SEA_HUNT_LEASH);
     }
 
     @Override
@@ -130,6 +146,7 @@ public class BoardBoatGoal extends Goal {
 
     @Override
     public void stop() {
+        this.mob.getNavigation().stop();   // a released mob must not keep walking the stale path to the boat
         this.boat = null;
         this.goalTick = 0;
     }

@@ -8,10 +8,19 @@ import com.temog.contraband.content.plunderer.control.BoatNodeEvaluator;
 import com.temog.contraband.content.plunderer.control.BoatPathNavigation;
 import com.temog.contraband.content.plunderer.control.LookControlWithSpyglass;
 import com.temog.contraband.content.plunderer.goal.AbandonShipGoal;
+import com.temog.contraband.content.plunderer.goal.AlarmIntruderTargetGoal;
+import com.temog.contraband.content.plunderer.goal.CaptainRingBellGoal;
+import com.temog.contraband.content.plunderer.goal.RallyToDeckGoal;
 import com.temog.contraband.content.plunderer.goal.BoardBoatGoal;
+import com.temog.contraband.content.plunderer.goal.BoatPursuitGoal;
 import com.temog.contraband.content.plunderer.goal.BoatRestockGoal;
 import com.temog.contraband.content.plunderer.goal.BoatSpotterGoal;
+import com.temog.contraband.content.plunderer.goal.CaptainCrew;
+import com.temog.contraband.content.plunderer.goal.CaptainCrewCallGoal;
+import com.temog.contraband.content.plunderer.goal.CaptainFlurryGoal;
+import com.temog.contraband.content.plunderer.goal.CaptainShadowStepGoal;
 import com.temog.contraband.content.plunderer.goal.CombatRangePolicy;
+import com.temog.contraband.content.plunderer.goal.GunnerRifleGoal;
 import com.temog.contraband.content.plunderer.goal.HomeAwareRandomStrollGoal;
 import com.temog.contraband.content.plunderer.goal.IAmTheCaptainGoal;
 import com.temog.contraband.content.plunderer.goal.MeleeAttackGoalWhenInRange;
@@ -20,19 +29,36 @@ import com.temog.contraband.content.plunderer.goal.PlundererNearestAttackableTar
 
 import com.temog.contraband.content.plunderer.goal.RestockCannonGoal;
 import com.temog.contraband.content.plunderer.goal.ReturnToShipGoal;
+import com.temog.contraband.content.plunderer.goal.SeaTargetGoal;
 import com.temog.contraband.content.plunderer.goal.SeatedMeleeGoal;
+import com.temog.contraband.content.plunderer.goal.ShipRouteGoal;
 import com.temog.contraband.content.plunderer.goal.SummonBoatGoal;
 import com.temog.contraband.content.plunderer.goal.UseCannonBlockGoal;
 import com.temog.contraband.content.plunderer.goal.UseCannonBoatGoal;
+import com.temog.contraband.content.plunderer.nav.ShipPathNavigation;
+import com.temog.contraband.content.plunderer.weapon.PlundererWeaponRegistry;
+import com.temog.contraband.content.galleon.GalleonShips;
 
 import net.mehvahdjukaar.supplementaries.reg.ModRegistry;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerBossEvent;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.Mth;
+import net.minecraft.world.BossEvent;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.ai.attributes.Attribute;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.nbt.Tag;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.DifficultyInstance;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.HumanoidArm;
@@ -46,6 +72,9 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.control.MoveControl;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
+import net.minecraft.world.entity.ai.goal.OpenDoorGoal;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.level.levelgen.structure.StructureStart;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
@@ -77,7 +106,9 @@ import net.minecraftforge.event.ForgeEventFactory;
 
 import javax.annotation.Nullable;
 
+import java.util.ArrayList;
 import java.util.Map;
+import java.util.UUID;
 import java.util.function.BooleanSupplier;
 
 public class PlundererEntity extends AbstractIllager implements InventoryCarrier, ISpyglassMob {
@@ -88,6 +119,20 @@ public class PlundererEntity extends AbstractIllager implements InventoryCarrier
             SynchedEntityData.defineId(PlundererEntity.class, EntityDataSerializers.COMPOUND_TAG);
     protected static final EntityDataAccessor<CompoundTag> DATA_SHOULDER_RIGHT =
             SynchedEntityData.defineId(PlundererEntity.class, EntityDataSerializers.COMPOUND_TAG);
+    // Variant ordinal; UNROLLED_VARIANT until finalizeSpawn (or a worldgen feature / command) picks one.
+    private static final int UNROLLED_VARIANT = -1;
+    protected static final EntityDataAccessor<Integer> DATA_VARIANT =
+            SynchedEntityData.defineId(PlundererEntity.class, EntityDataSerializers.INT);
+    // Captain mini-boss / Gunner aim: ACTION_* below. Not persisted (a load always starts at ACTION_NONE).
+    protected static final EntityDataAccessor<Integer> DATA_ACTION =
+            SynchedEntityData.defineId(PlundererEntity.class, EntityDataSerializers.INT);
+    protected static final EntityDataAccessor<Boolean> DATA_ENRAGED =
+            SynchedEntityData.defineId(PlundererEntity.class, EntityDataSerializers.BOOLEAN);
+    public static final int ACTION_NONE = 0;
+    public static final int ACTION_CAST_STEP = 1;
+    public static final int ACTION_CAST_FLURRY = 2;
+    public static final int ACTION_CAST_CREW = 3;
+    public static final int ACTION_AIM_RIFLE = 4;   // Gunner (GunnerRifleGoal)
     private static final int INVENTORY_SIZE = 5;
     private static final int SLOT_OFFSET = 300;
     private static final int DATA_VERSION = 1;
@@ -149,6 +194,23 @@ public class PlundererEntity extends AbstractIllager implements InventoryCarrier
     // a close "docked" distance of home (PlundererAICommon.SHIP_HOME_RESCUE_DOCK_RADIUS).
     private boolean rescueReturnRequested;
 
+    // ---- Captain mini-boss (server-only unless noted; goals in content.plunderer.goal.Captain*) ----
+    private int castTicksLeft;
+    private long nextAbilityTick;
+    private boolean flurryQueued;
+    private long flurryQueueUntil;
+    private boolean crewCallForced;
+    private int crewSummonedTotal;      // persisted, CaptainCrewTotal
+    private boolean enrageDone;         // persisted, CaptainEnraged (also synced through DATA_ENRAGED)
+    @Nullable
+    private ServerBossEvent bossEvent;
+    private long barShowUntil;
+    // Summoned crew (becomeCrew): owner Captain, remaining life and consecutive ticks the owner has been missing.
+    @Nullable
+    private UUID crewOwner;             // persisted, CrewOwner
+    private int crewLifeTicks;          // persisted, CrewLife
+    private int crewOwnerMissingTicks;
+
     public PlundererEntity(EntityType<? extends PlundererEntity> type, Level level) {
         super(type, level);
         this.boatController = new BoatMoveController(this);
@@ -191,10 +253,20 @@ public class PlundererEntity extends AbstractIllager implements InventoryCarrier
         // no boardable boat within BoardBoatGoal's own finder radius, so which of the two the GoalSelector happens
         // to evaluate first at a shared priority doesn't matter (the lead plan calls this out explicitly).
         this.goalSelector.addGoal(2, new SummonBoatGoal(this, useBoats));
+        // W5: the Captain raises the ship alarm before he fights (preempts his abilities and melee at 3/4). Priority 1, not 2:
+        // equal priorities never interrupt, so at 2 it could not take MOVE from Board/Summon boat or HoldGround (Sol review).
+        this.goalSelector.addGoal(1, new CaptainRingBellGoal(this));
+        // W5: alarmed crew know where intruders are even through walls; before the sight-based goal (same priority).
+        this.targetSelector.addGoal(2, new AlarmIntruderTargetGoal(this));
         this.targetSelector.addGoal(2, new PlundererNearestAttackableTargetGoal<>(this, Player.class, true));
+        // W3: sea hunting first (boats/swimmers up to 70 blocks, from any deck); the land villager goal below is unchanged.
+        this.targetSelector.addGoal(3, new SeaTargetGoal<>(this, AbstractVillager.class));
         this.targetSelector.addGoal(3, new NearestAttackableTargetGoal<>(this, AbstractVillager.class, false));
         this.targetSelector.addGoal(3, new NearestAttackableTargetGoal<>(this, IronGolem.class, true));
         this.goalSelector.addGoal(3, new AbandonShipGoal(this));
+        // W2: below-deck routing (ladders/hatches up to a target or rally spot on a higher deck). Registered before
+        // the cannon so it wins a simultaneous start; equal priority, so it never preempts the cannon/Captain goals.
+        this.goalSelector.addGoal(3, new ShipRouteGoal(this));
         this.goalSelector.addGoal(3, new UseCannonBlockGoal(this, 1.0, 20));   // A2c (H/.../PlundererEntity.java:121)
         // SB3 (LEAD-PLAN-shared-boat.md): priority just above MeleeAttackGoalWhenInRange, so it takes over whenever
         // the live target is a co-passenger of the same boat (that goal's own new isCoPassenger check keeps it from
@@ -203,9 +275,24 @@ public class PlundererEntity extends AbstractIllager implements InventoryCarrier
         // canUse() - see SeatedMeleeGoal's class doc for why that was unsafe with GoalSelector's flag-conflict check.
         this.goalSelector.addGoal(3, SeatedMeleeGoal.driver(this));
         this.goalSelector.addGoal(3, SeatedMeleeGoal.passenger(this));
+        // Captain mini-boss abilities (registration order decides among equal priorities: crew, step, flurry). Every
+        // one gates on getVariant() == CAPTAIN inside canUse, so other variants never run them.
+        this.goalSelector.addGoal(3, new CaptainCrewCallGoal(this));
+        this.goalSelector.addGoal(3, new CaptainShadowStepGoal(this));
+        this.goalSelector.addGoal(3, new CaptainFlurryGoal(this));
+        // Gunner rifle (fixed-role pair like SeatedMeleeGoal); gates on GUNNER + rifle in hand inside canUse.
+        this.goalSelector.addGoal(3, GunnerRifleGoal.onFoot(this));
+        this.goalSelector.addGoal(3, GunnerRifleGoal.seated(this));
+        // W3: boat driver chases a target at sea; registered before melee (same priority), which yields to it.
+        this.goalSelector.addGoal(4, new BoatPursuitGoal(this));
         this.goalSelector.addGoal(4, new MeleeAttackGoalWhenInRange(this, 1.0, false));
         // SB2: no MOVE/LOOK flags, so its priority band doesn't matter for flag contention - grouped with melee.
         this.goalSelector.addGoal(4, new BoatSpotterGoal(this));
+        // W2: no flags. Wooden doors only (ShipPathNavigation enables door opening while ship_pathing is on); its
+        // canUse already returns false while the BoatPathNavigation is active.
+        this.goalSelector.addGoal(4, new OpenDoorGoal(this, true));
+        // W5: alarmed crew below deck come up; before the restock goal (same priority, so neither interrupts the other).
+        this.goalSelector.addGoal(5, new RallyToDeckGoal(this));
         this.goalSelector.addGoal(5, new RestockCannonGoal(this, 1.0));   // restock (LEAD-PLAN.md decision 2)
         // Boat restock (LEAD-PLAN-r3.md D4): mutually exclusive with RestockCannonGoal by precondition (this one
         // requires controlling a CannonBoatEntity; RestockCannonGoal requires !isPassenger()), same priority band.
@@ -236,7 +323,176 @@ public class PlundererEntity extends AbstractIllager implements InventoryCarrier
         updateInWaterTracking();        // B2: SummonBoatGoal's in-water tick counter
         updatePlayerBoatEscapeTracking();   // SB1: AbandonShipGoal's player-boat escape-valve counter
         super.customServerAiStep();
+        // Stuck-cast failsafe: a cast pose can never outlive castTicksLeft even if its goal is interrupted oddly.
+        int action = this.getAction();
+        if (action >= ACTION_CAST_STEP && action <= ACTION_CAST_CREW && --this.castTicksLeft <= 0) this.setAction(ACTION_NONE);
+        if (this.getVariant() == PlundererVariant.CAPTAIN) this.tickCaptain();
+        if (this.crewOwner != null) this.tickCrew();
     }
+
+    // ---- Captain mini-boss: phase change, boss bar, smoke trail ----
+
+    private void tickCaptain() {
+        boolean miniboss = ContrabandConfig.Plunderer.CAPTAIN_MINIBOSS.get();
+        if (miniboss && this.isAlive() && !this.enrageDone && this.getHealth() <= this.getMaxHealth() * 0.5F) this.enrage();
+        // Phase 2 blink leaves a 40 tick invisibility: keep him readable with a smoke trail while it lasts.
+        if (this.tickCount % 2 == 0 && this.hasEffect(MobEffects.INVISIBILITY) && this.level() instanceof ServerLevel sl)
+            sl.sendParticles(ParticleTypes.SMOKE, this.getX(), this.getY() + 1.0, this.getZ(), 3, 0.3, 0.5, 0.3, 0.01);
+        this.updateBossBar(miniboss);
+    }
+
+    private void enrage() {
+        this.enrageDone = true;
+        this.entityData.set(DATA_ENRAGED, true);
+        AttributeInstance speed = this.getAttribute(Attributes.MOVEMENT_SPEED);
+        if (speed != null) speed.setBaseValue(speed.getBaseValue() + 0.04);   // one-shot: enrageDone is persisted
+        this.crewCallForced = true;
+        if (this.bossEvent != null) this.bossEvent.setColor(BossEvent.BossBarColor.RED);
+        if (this.level() instanceof ServerLevel sl) {
+            sl.playSound(null, this.getX(), this.getY(), this.getZ(), SoundEvents.RAVAGER_ROAR, this.getSoundSource(), 0.8F, 1.2F);
+            sl.sendParticles(ParticleTypes.LARGE_SMOKE, this.getX(), this.getY() + 1.0, this.getZ(), 20, 0.5, 0.8, 0.5, 0.05);
+        }
+    }
+
+    /** Boss bar is engagement + proximity based and managed server-side only (not tied to entity tracking). */
+    @Nullable
+    private ServerBossEvent ensureBossEvent() {
+        if (this.getVariant() != PlundererVariant.CAPTAIN || !ContrabandConfig.Plunderer.CAPTAIN_MINIBOSS.get()) return null;
+        if (this.bossEvent == null) {
+            ServerBossEvent bar = new ServerBossEvent(this.getDisplayName(), BossEvent.BossBarColor.PURPLE, BossEvent.BossBarOverlay.NOTCHED_10);
+            bar.setDarkenScreen(false);
+            bar.setPlayBossMusic(false);
+            bar.setCreateWorldFog(false);
+            if (this.enrageDone) bar.setColor(BossEvent.BossBarColor.RED);
+            this.bossEvent = bar;
+        }
+        return this.bossEvent;
+    }
+
+    private void updateBossBar(boolean miniboss) {
+        if (!miniboss || !this.isAlive()) {
+            if (this.bossEvent != null) this.bossEvent.removeAllPlayers();
+            return;
+        }
+        long now = this.level().getGameTime();
+        if (this.getTarget() != null) this.barShowUntil = now + 100;
+        boolean shown = now <= this.barShowUntil;
+        ServerBossEvent bar = shown ? this.ensureBossEvent() : this.bossEvent;
+        if (bar == null) return;
+        bar.setProgress(Mth.clamp(this.getHealth() / this.getMaxHealth(), 0.0F, 1.0F));
+        if (this.tickCount % 10 != 0) return;
+        for (ServerPlayer p : new ArrayList<>(bar.getPlayers())) {
+            if (!shown || p.level() != this.level() || p.distanceToSqr(this) > 48.0 * 48.0) bar.removePlayer(p);
+        }
+        if (shown) {
+            for (ServerPlayer p : ((ServerLevel) this.level()).players()) {
+                if (p.distanceToSqr(this) <= 40.0 * 40.0) bar.addPlayer(p);
+            }
+        }
+    }
+
+    @Override
+    public void stopSeenByPlayer(ServerPlayer player) {
+        super.stopSeenByPlayer(player);
+        if (this.bossEvent != null) this.bossEvent.removePlayer(player);
+    }
+
+    @Override
+    public void setCustomName(@Nullable Component name) {
+        super.setCustomName(name);
+        if (this.bossEvent != null) this.bossEvent.setName(this.getDisplayName());
+    }
+
+    @Override
+    public void onRemovedFromWorld() {
+        // Forge hook fired for every removal path, including chunk unload (which skips remove()).
+        super.onRemovedFromWorld();
+        if (this.bossEvent != null) this.bossEvent.removeAllPlayers();
+    }
+
+    @Override
+    public void die(DamageSource source) {
+        super.die(source);
+        // Forge's LivingDeathEvent can cancel the death: only tear down when it really happened.
+        if (this.isDeadOrDying() && !this.level().isClientSide) {
+            if (this.bossEvent != null) this.bossEvent.removeAllPlayers();
+            if (this.getVariant() == PlundererVariant.CAPTAIN) CaptainCrew.dismiss(this);
+        }
+    }
+
+    // ---- Summoned crew lifecycle (Crew Call) ----
+
+    /** Server only. Turns a freshly created (already finalizeSpawn'd) plunderer into a temporary crew member. */
+    public void becomeCrew(UUID owner) {
+        this.crewOwner = owner;
+        this.crewLifeTicks = 1200;
+        for (EquipmentSlot slot : EquipmentSlot.values()) this.setDropChance(slot, 0.0F);
+        this.inventory.clearContent();
+        this.markReserveBoatSpent();   // a reserve boat would outlive the crew member
+    }
+
+    @Nullable
+    public UUID getCrewOwner() { return this.crewOwner; }
+
+    private void tickCrew() {
+        if (this.tickCount % 40 != 0 || !(this.level() instanceof ServerLevel sl)) return;
+        this.crewLifeTicks -= 40;
+        Entity owner = sl.getEntity(this.crewOwner);
+        this.crewOwnerMissingTicks = owner != null && owner.isAlive() ? 0 : this.crewOwnerMissingTicks + 40;
+        if (this.crewLifeTicks <= 0 || this.crewOwnerMissingTicks >= 200) {
+            sl.sendParticles(ParticleTypes.POOF, this.getX(), this.getY() + 1.0, this.getZ(), 8, 0.3, 0.5, 0.3, 0.02);
+            this.discard();
+        }
+    }
+
+    @Override
+    protected boolean shouldDropLoot() {
+        return this.crewOwner == null && super.shouldDropLoot();
+    }
+
+    @Override
+    public int getExperienceReward() {
+        return this.crewOwner != null ? 0 : super.getExperienceReward();
+    }
+
+    /** The custom weapons are never swapped out for a "better" sword on the ground (or enchanted at spawn). */
+    private boolean holdsSignatureWeapon() {
+        ItemStack held = this.getMainHandItem();
+        return held.is(PlundererWeaponRegistry.CUTLASS.get()) || held.is(PlundererWeaponRegistry.FLINTLOCK_RIFLE.get());
+    }
+
+    @Override
+    public boolean wantsToPickUp(ItemStack stack) {
+        if (this.crewOwner != null) return false;   // crew must never walk off with the Captain's dropped cutlass
+        if (this.holdsSignatureWeapon() && Mob.getEquipmentSlotForItem(stack) == EquipmentSlot.MAINHAND) return false;
+        return super.wantsToPickUp(stack);
+    }
+
+    // ---- Captain / Gunner action state ----
+
+    public int getAction() { return this.entityData.get(DATA_ACTION); }
+    public void setAction(int action) { this.entityData.set(DATA_ACTION, action); }
+    public boolean isEnraged() { return this.entityData.get(DATA_ENRAGED); }
+    public void setCastTicksLeft(int ticks) { this.castTicksLeft = ticks; }
+
+    /** Global gap between Captain abilities (game time). */
+    public long getNextAbilityTick() { return this.nextAbilityTick; }
+    public void setNextAbilityTick(long tick) { this.nextAbilityTick = tick; }
+
+    /** Shadow Step queues a chained Flurry; while pending, Crew Call and Shadow Step must not steal the slot. */
+    public boolean isFlurryPending() {
+        if (this.flurryQueued && this.level().getGameTime() > this.flurryQueueUntil) this.flurryQueued = false;
+        return this.flurryQueued;
+    }
+    public void queueFlurry(long untilTick) { this.flurryQueued = true; this.flurryQueueUntil = untilTick; }
+    public void clearFlurryQueue() { this.flurryQueued = false; }
+
+    /** Set at the phase change; consumed (cleared) by the Crew Call goal. */
+    public boolean isCrewCallForced() { return this.crewCallForced; }
+    public void setCrewCallForced(boolean forced) { this.crewCallForced = forced; }
+
+    public int getCrewSummonedTotal() { return this.crewSummonedTotal; }
+    public void addCrewSummoned(int n) { this.crewSummonedTotal += n; }
 
     private void updateBoatControls() {
         boolean driving = ContrabandConfig.Plunderer.USE_BOATS.get() && this.getControlledVehicle() instanceof Boat;
@@ -362,10 +618,66 @@ public class PlundererEntity extends AbstractIllager implements InventoryCarrier
         this.rescueReturnRequested = false;
     }
 
+    // ---- W2: ship routing request (RallyToDeckGoal -> ShipRouteGoal). Transient: not saved, not synced. ----
+    @Nullable private BlockPos routeRequest;
+    private long routeRequestUntil;
+    public void requestRoute(BlockPos dest, int ticks) { this.routeRequest = dest.immutable(); this.routeRequestUntil = this.level().getGameTime() + ticks; }
+    @Nullable public BlockPos getRouteRequest() { return this.routeRequest != null && this.level().getGameTime() <= this.routeRequestUntil ? this.routeRequest : null; }
+    public void clearRouteRequest() { this.routeRequest = null; }
+
+    // ---- W2: which galleon am I on (cached structure lookup; see DESIGN2 s0). Transient, server only. ----
+    @Nullable private StructureStart currentShip;
+    private long currentShipCheckedAt = Long.MIN_VALUE / 2;
+    /** The galleon whose overall box contains this mob, re-looked-up at most every 40 ticks; null client-side. */
+    @Nullable public StructureStart getCurrentShip() {
+        if (!(this.level() instanceof ServerLevel sl)) return null;
+        long now = sl.getGameTime();
+        if (now - this.currentShipCheckedAt >= 40) {
+            this.currentShipCheckedAt = now;
+            this.currentShip = GalleonShips.shipAt(sl, this.blockPosition());
+        }
+        return this.currentShip;
+    }
+    @Nullable public BoundingBox getShipBox() { StructureStart s = this.getCurrentShip(); return s == null ? null : s.getBoundingBox(); }
+
+    // ---- W5: ship alarm (ShipAlarm). Transient on purpose: a reload simply ends the alarm. ----
+    @Nullable private BlockPos alarmRally;   // the rung bell, or the Captain's feet for a pipe-only alarm
+    private int alarmDeckY;                  // feet Y of "the deck" for this alarm (RallyToDeckGoal)
+    @Nullable private BoundingBox alarmBox;
+    private long alarmUntil;
+    private long bellGlowImmuneUntil;
+
+    public void raiseAlarm(BlockPos rally, int deckY, BoundingBox box, long untilTick) {
+        this.alarmRally = rally.immutable();
+        this.alarmDeckY = deckY;
+        this.alarmBox = box;
+        this.alarmUntil = untilTick;
+    }
+    public boolean isAlarmed() { return this.alarmBox != null && this.level().getGameTime() < this.alarmUntil; }
+    @Nullable public BlockPos getAlarmRally() { return this.alarmRally; }
+    public int getAlarmDeckY() { return this.alarmDeckY; }
+    public long getAlarmUntil() { return this.alarmUntil; }
+
+    // ---- W3: BoatPursuitGoal gave up (no progress); MeleeAttackGoalWhenInRange stops yielding to it until then. Transient. ----
+    private long seaPursuitGiveUpUntil;
+    public long getSeaPursuitGiveUpUntil() { return this.seaPursuitGiveUpUntil; }
+    public void setSeaPursuitGiveUpUntil(long tick) { this.seaPursuitGiveUpUntil = tick; }
+    @Nullable public BoundingBox getAlarmBox() { return this.alarmBox; }
+    public void setBellGlowImmuneUntil(long tick) { this.bellGlowImmuneUntil = tick; }
+
+    @Override
+    public boolean canBeAffected(MobEffectInstance effect) {
+        // Vanilla BellBlockEntity.makeRaidersGlow gives #raiders (we are one) GLOWING for exactly 60 ticks ~45 ticks
+        // after any ring; the Captain's own ring must not light up his crew. Spectral arrows (200) etc. unaffected.
+        if (effect.getEffect() == MobEffects.GLOWING && effect.getDuration() == 60
+                && this.level().getGameTime() < this.bellGlowImmuneUntil) return false;
+        return super.canBeAffected(effect);
+    }
+
     @Override
     protected PathNavigation createNavigation(Level level) {
         this.boatNavigation = new BoatPathNavigation(this, level);
-        this.defaultNavigation = super.createNavigation(level);
+        this.defaultNavigation = new ShipPathNavigation(this, level);   // W2: plain GroundPathNavigation while ship_pathing is off
         return this.defaultNavigation;
     }
 
@@ -381,8 +693,29 @@ public class PlundererEntity extends AbstractIllager implements InventoryCarrier
     protected void defineSynchedData() {
         super.defineSynchedData();
         this.entityData.define(USING_SPYGLASS, false);
+        this.entityData.define(DATA_VARIANT, UNROLLED_VARIANT);
+        this.entityData.define(DATA_ACTION, ACTION_NONE);
+        this.entityData.define(DATA_ENRAGED, false);
         this.entityData.define(DATA_SHOULDER_LEFT, new CompoundTag());
         this.entityData.define(DATA_SHOULDER_RIGHT, new CompoundTag());
+    }
+
+    /** Unrolled reads as the classic plunderer (rendering / names before finalizeSpawn). */
+    public PlundererVariant getVariant() {
+        int i = this.entityData.get(DATA_VARIANT);
+        PlundererVariant[] all = PlundererVariant.values();
+        return i >= 0 && i < all.length ? all[i] : PlundererVariant.PLUNDERER;
+    }
+
+    public void setVariant(PlundererVariant variant) { this.entityData.set(DATA_VARIANT, variant.ordinal()); }
+
+    private boolean isVariantRolled() { return this.entityData.get(DATA_VARIANT) != UNROLLED_VARIANT; }
+
+    @Override
+    protected Component getTypeName() {
+        PlundererVariant v = this.getVariant();
+        return v == PlundererVariant.PLUNDERER ? super.getTypeName()
+                : Component.translatable("entity.contraband.plunderer." + v.id());
     }
 
     @Override public boolean isUsingSpyglass() { return this.entityData.get(USING_SPYGLASS); }
@@ -391,6 +724,9 @@ public class PlundererEntity extends AbstractIllager implements InventoryCarrier
     @Override
     public AbstractIllager.IllagerArmPose getArmPose() {
         if (this.isUsingSpyglass()) return AbstractIllager.IllagerArmPose.NEUTRAL;
+        int action = this.getAction();
+        if (action >= ACTION_CAST_STEP && action <= ACTION_CAST_CREW) return AbstractIllager.IllagerArmPose.SPELLCASTING;
+        if (action == ACTION_AIM_RIFLE) return AbstractIllager.IllagerArmPose.CROSSBOW_HOLD;
         return this.isAggressive() ? AbstractIllager.IllagerArmPose.ATTACKING : AbstractIllager.IllagerArmPose.CROSSED;
     }
 
@@ -399,6 +735,7 @@ public class PlundererEntity extends AbstractIllager implements InventoryCarrier
         super.addAdditionalSaveData(tag);
         this.writeInventoryToTag(tag);
         tag.putInt("ContrabandDataVersion", DATA_VERSION);
+        if (this.isVariantRolled()) tag.putString("ContrabandVariant", this.getVariant().id());
         // A5: shoulder parrots (upstream keys, docs/translation/A5.md s3.2).
         if (!this.getShoulderEntityLeft().isEmpty()) tag.put("ShoulderEntityLeft", this.getShoulderEntityLeft());
         if (!this.getShoulderEntityRight().isEmpty()) tag.put("ShoulderEntityRight", this.getShoulderEntityRight());
@@ -416,6 +753,13 @@ public class PlundererEntity extends AbstractIllager implements InventoryCarrier
         // Astra reserve-boat review C5/C4: persist the resumable states across a save/reload.
         if (this.pendingShoreBerth != null) tag.put("ContrabandPendingShoreBerth", NbtUtils.writeBlockPos(this.pendingShoreBerth));
         if (this.rescueReturnRequested) tag.putBoolean("ContrabandRescueReturnRequested", true);
+        // Captain mini-boss / crew.
+        if (this.enrageDone) tag.putBoolean("CaptainEnraged", true);
+        if (this.crewSummonedTotal > 0) tag.putInt("CaptainCrewTotal", this.crewSummonedTotal);
+        if (this.crewOwner != null) {
+            tag.putUUID("CrewOwner", this.crewOwner);
+            tag.putInt("CrewLife", this.crewLifeTicks);
+        }
     }
 
     @Override
@@ -433,6 +777,10 @@ public class PlundererEntity extends AbstractIllager implements InventoryCarrier
         }
         this.readInventoryFromTag(tag);
         this.setCanPickUpLoot(true);
+        // No key (fresh /summon or spawner tag, or a pre-variant save) stays unrolled: finalizeSpawn rolls it, and an
+        // unrolled legacy entity renders as the classic plunderer. The loadout is never re-run on load.
+        if (tag.contains("ContrabandVariant", Tag.TAG_STRING))
+            this.setVariant(PlundererVariant.byId(tag.getString("ContrabandVariant")));
         if (tag.contains("ShoulderEntityLeft", Tag.TAG_COMPOUND)) this.setShoulderEntityLeft(tag.getCompound("ShoulderEntityLeft"));
         if (tag.contains("ShoulderEntityRight", Tag.TAG_COMPOUND)) this.setShoulderEntityRight(tag.getCompound("ShoulderEntityRight"));
         // Home/return-to-ship: restore the recorded home position (Mob's own NBT round-trip doesn't cover it).
@@ -450,6 +798,11 @@ public class PlundererEntity extends AbstractIllager implements InventoryCarrier
         this.pendingShoreBerth = tag.contains("ContrabandPendingShoreBerth", Tag.TAG_COMPOUND)
                 ? NbtUtils.readBlockPos(tag.getCompound("ContrabandPendingShoreBerth")) : null;
         this.rescueReturnRequested = tag.getBoolean("ContrabandRescueReturnRequested");
+        this.enrageDone = tag.getBoolean("CaptainEnraged");
+        this.entityData.set(DATA_ENRAGED, this.enrageDone);   // the synced value is not persisted on its own
+        this.crewSummonedTotal = tag.getInt("CaptainCrewTotal");
+        this.crewOwner = tag.hasUUID("CrewOwner") ? tag.getUUID("CrewOwner") : null;
+        this.crewLifeTicks = tag.contains("CrewLife", Tag.TAG_INT) ? tag.getInt("CrewLife") : 1200;
     }
 
     /** CONVENTIONS s15. Version 1 is the first layout: nothing to migrate yet. */
@@ -482,6 +835,7 @@ public class PlundererEntity extends AbstractIllager implements InventoryCarrier
 
     @Override
     protected void enchantSpawnedWeapon(RandomSource random, float chanceMultiplier) {
+        if (this.holdsSignatureWeapon()) return;   // cutlass/rifle are never randomly enchanted (before super)
         super.enchantSpawnedWeapon(random, chanceMultiplier);
         if (random.nextInt(300) == 0) {
             ItemStack stack = this.getMainHandItem();
@@ -515,13 +869,19 @@ public class PlundererEntity extends AbstractIllager implements InventoryCarrier
     public SpawnGroupData finalizeSpawn(ServerLevelAccessor level, DifficultyInstance difficulty, MobSpawnType reason,
                                         @Nullable SpawnGroupData groupData, @Nullable CompoundTag tag) {
         RandomSource random = level.getRandom();
+        // Variant: a worldgen feature or command may have pre-set one; otherwise roll (never CAPTAIN). The loadout
+        // runs after the default weapon but before the enchant pass, so difficulty enchants land on the variant weapon.
+        if (!this.isVariantRolled()) this.setVariant(PlundererVariant.roll(random));
         this.populateDefaultEquipmentSlots(random, difficulty);
+        this.applyVariantLoadout();
         this.populateDefaultEquipmentEnchantments(random, difficulty);
         this.rollReserveBoat(random);   // B1: every spawn type (owner ruling Q-BOAT), never re-rolled
         SpawnGroupData result = super.finalizeSpawn(level, difficulty, reason, groupData, tag);
-        // A5: shoulder-parrot spawn roll (docs/translation/A5.md s3.2).
+        this.setHealth(this.getMaxHealth());   // super.finalizeSpawn may add attribute modifiers
+        // A5: shoulder-parrot spawn roll (docs/translation/A5.md s3.2); the captain always gets one.
         if (PlundererParrotsFeature.isActive()
-                && level.getRandom().nextFloat() < ContrabandConfig.PlundererParrots.SPAWN_CHANCE.get()) {
+                && (this.getVariant() == PlundererVariant.CAPTAIN
+                    || level.getRandom().nextFloat() < ContrabandConfig.PlundererParrots.SPAWN_CHANCE.get())) {
             Parrot parrot = EntityType.PARROT.create(this.level());
             if (parrot != null) {
                 parrot.moveTo(this.getX(), this.getY(), this.getZ(), this.getYRot(), 0.0F);
@@ -530,6 +890,59 @@ public class PlundererEntity extends AbstractIllager implements InventoryCarrier
             }
         }
         return result;
+    }
+
+    /** Attributes/equipment for the current variant. Called once per spawn from finalizeSpawn, never on load.
+     *  Offhand stays empty: it is the cannonball carry slot (RestockCannonGoal); the renderer draws the spyglass. */
+    private void applyVariantLoadout() {
+        PlundererVariant v = this.getVariant();
+        switch (v) {
+            case CUTTHROAT -> {
+                this.setBase(Attributes.MAX_HEALTH, 20.0);
+                this.setBase(Attributes.MOVEMENT_SPEED, 0.40);
+                this.setBase(Attributes.ATTACK_DAMAGE, 5.0);
+                this.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+            }
+            case GUNNER -> {
+                // ATTACK_DAMAGE includes the rifle's +2 mainhand modifier: 3 base + 2 = 5 for the butt-stroke fallback.
+                this.setBase(Attributes.MAX_HEALTH, 22.0);
+                this.setBase(Attributes.ATTACK_DAMAGE, 3.0);
+                this.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(PlundererWeaponRegistry.FLINTLOCK_RIFLE.get()));
+                this.setDropChance(EquipmentSlot.MAINHAND, 0.12F);
+            }
+            case BRUTE -> {
+                this.setBase(Attributes.MAX_HEALTH, 40.0);
+                this.setBase(Attributes.MOVEMENT_SPEED, 0.30);
+                this.setBase(Attributes.ATTACK_DAMAGE, 9.0);
+                this.setBase(Attributes.ARMOR, 4.0);
+                this.setBase(Attributes.KNOCKBACK_RESISTANCE, 0.4);
+                this.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_AXE));
+            }
+            case LOOKOUT -> {
+                this.setBase(Attributes.MAX_HEALTH, 18.0);
+                this.setBase(Attributes.MOVEMENT_SPEED, 0.38);
+                this.setBase(Attributes.FOLLOW_RANGE, CombatRangePolicy.FOLLOW_RANGE + 6.0);
+                this.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.GOLDEN_SWORD));
+            }
+            case CAPTAIN -> {
+                // Mini-boss. ATTACK_DAMAGE includes the mainhand modifier: 3 base + 5 cutlass = 8.
+                this.setBase(Attributes.MAX_HEALTH, 90.0);
+                this.setBase(Attributes.MOVEMENT_SPEED, 0.34);
+                this.setBase(Attributes.ATTACK_DAMAGE, 3.0);
+                this.setBase(Attributes.ARMOR, 5.0);
+                this.setBase(Attributes.KNOCKBACK_RESISTANCE, 0.6);
+                this.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(PlundererWeaponRegistry.CUTLASS.get()));
+                this.setDropChance(EquipmentSlot.MAINHAND, 1.0F);
+                this.setPersistenceRequired();
+            }
+            default -> { return; }
+        }
+        this.setHealth(this.getMaxHealth());
+    }
+
+    private void setBase(Attribute attribute, double value) {
+        AttributeInstance instance = this.getAttribute(attribute);
+        if (instance != null) instance.setBaseValue(value);
     }
 
     // ---- A5: shoulder parrots (docs/translation/A5.md s3.2) ----
@@ -577,6 +990,7 @@ public class PlundererEntity extends AbstractIllager implements InventoryCarrier
     @Override
     public void aiStep() {
         super.aiStep();
+        if (this.level().isClientSide) this.clientCastParticles();
         if (!this.level().isClientSide) {                               // A5-D4, A5-D6: server-only
             this.playShoulderEntityAmbientSound(this.getShoulderEntityLeft());
             this.playShoulderEntityAmbientSound(this.getShoulderEntityRight());
@@ -584,6 +998,24 @@ public class PlundererEntity extends AbstractIllager implements InventoryCarrier
                 this.removeEntitiesOnShoulder();
             }
         }
+    }
+
+    /** Evoker-style hand sparks while casting (mirrors SpellcasterIllager#aiStep), client only. */
+    private void clientCastParticles() {
+        int action = this.getAction();
+        if (action >= ACTION_CAST_STEP && action <= ACTION_CAST_CREW) {
+            float r, g, b;
+            if (action == ACTION_CAST_STEP) { r = 0.55F; g = 0.20F; b = 0.90F; }
+            else if (action == ACTION_CAST_FLURRY) { r = 0.90F; g = 0.15F; b = 0.15F; }
+            else { r = 1.00F; g = 0.75F; b = 0.25F; }
+            float f = this.yBodyRot * ((float) Math.PI / 180.0F) + Mth.cos(this.tickCount * 0.6662F) * 0.25F;
+            float cos = Mth.cos(f), sin = Mth.sin(f);
+            // 1.20.1: ENTITY_EFFECT takes r/g/b as the velocity arguments.
+            this.level().addParticle(ParticleTypes.ENTITY_EFFECT, this.getX() + cos * 0.6, this.getY() + 1.8, this.getZ() + sin * 0.6, r, g, b);
+            this.level().addParticle(ParticleTypes.ENTITY_EFFECT, this.getX() - cos * 0.6, this.getY() + 1.8, this.getZ() - sin * 0.6, r, g, b);
+        }
+        if (this.isEnraged() && this.getVariant() == PlundererVariant.CAPTAIN && this.tickCount % 6 == 0)
+            this.level().addParticle(ParticleTypes.LARGE_SMOKE, this.getRandomX(0.5), this.getY() + 1.2, this.getRandomZ(0.5), 0.0, 0.02, 0.0);
     }
 
     @Override

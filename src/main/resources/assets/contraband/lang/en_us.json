@@ -21,6 +21,11 @@
   "item.contraband.cannon_raft_bamboo": "Bamboo Raft with Cannon",
   "tag.item.contraband.cannon_boats": "Cannon Boats",
   "entity.contraband.plunderer": "Plunderer",
+  "entity.contraband.plunderer.cutthroat": "Cutthroat Plunderer",
+  "entity.contraband.plunderer.gunner": "Gunner Plunderer",
+  "entity.contraband.plunderer.brute": "Keelhauler Plunderer",
+  "entity.contraband.plunderer.lookout": "Lookout Plunderer",
+  "entity.contraband.plunderer.captain": "Plunderlord",
   "item.contraband.plunderer_spawn_egg": "Plunderer Spawn Egg",
   "subtitles.contraband.plunderer.ambient": "Plunderer murmurs",
   "subtitles.contraband.plunderer.hurt": "Plunderer hurts",
@@ -34,5 +39,14 @@
   "block.contraband.spider_head": "Spider Head",
   "block.contraband.confetti_litter": "Confetti",
   "message.contraband.flute": "You can't add more pets to this flute",
-  "block.contraband.moving_pulley_block": "Moving Pulley Block"
+  "block.contraband.moving_pulley_block": "Moving Pulley Block",
+  "item.contraband.plunderer_cutlass": "Plunderer's Cutlass",
+  "item.contraband.plunderer_cutlass.tooltip.backstab": "Backstab: 1.5x damage from behind",
+  "item.contraband.plunderer_cutlass.tooltip.lunge": "Use: Lunge forward (2 s cooldown)",
+  "item.contraband.plunderer_cutlass.tooltip.step": "Sneak + Use: Shadow Step (2.5 s cooldown)",
+  "item.contraband.flintlock_rifle": "Flintlock Rifle",
+  "item.contraband.flintlock_rifle.tooltip.ammo": "Ammo: Iron Nugget + Gunpowder",
+  "item.contraband.flintlock_rifle.tooltip.reload": "Hold Use to load, Use to fire",
+  "item.contraband.flintlock_rifle.tooltip.loaded": "Loaded",
+  "item.contraband.flintlock_rifle.no_ammo": "Needs an iron nugget and gunpowder"
 }
