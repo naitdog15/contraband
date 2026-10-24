@@ -41,6 +41,16 @@ versionRange="${moonlight_version_range}"
 ordering="AFTER"
 side="BOTH"
 
+# Not Mine Legacy: the workspace's shared service layer (network channel helper, XP math, environment sampler).
+# Hard dependency like Supplementaries. Contraband's Supplementaries/Moonlight hooks stay authoritative; NML is only
+# used for non-overlapping helpers. Dev jar: run/mods_raw/notminelegacy-1.0.0.jar (filename is load-bearing).
+[[dependencies.${mod_id}]]
+modId="notminelegacy"
+mandatory=true
+versionRange="[1.0.0,)"
+ordering="AFTER"
+side="BOTH"
+
 # Optional pack mods. Their classes are never imported: content is resolved by registry id at
 # runtime (quark:gold_bars for the Galleon; ntrials breeze rod, wind charge and flag patterns).
 [[dependencies.${mod_id}]]

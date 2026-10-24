@@ -1,0 +1,11 @@
+{
+  "replace": false,
+  "values": [
+    "contraband:galleon",
+    "contraband:pirate_brigantine",
+    "contraband:pirate_cutter",
+    "contraband:pirate_schooner",
+    "contraband:pirate_frigate",
+    "contraband:pirate_flagship"
+  ]
+}

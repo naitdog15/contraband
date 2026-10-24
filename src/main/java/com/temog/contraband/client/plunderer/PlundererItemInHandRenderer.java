@@ -35,6 +35,7 @@ public class PlundererItemInHandRenderer<T extends PlundererEntity, M extends En
     @Override
     protected void renderArmWithItem(LivingEntity livingEntity, ItemStack itemStack, ItemDisplayContext displayContext, HumanoidArm arm, PoseStack poseStack, MultiBufferSource buffer, int packedLight) {
         PlundererEntity plunderer = (PlundererEntity) livingEntity;
+        if (plunderer.isInvisible()) return;   // an invisible Plunderlord/decoy must not give itself away with a floating cutlass
         int action = plunderer.getAction();
         if (action >= PlundererEntity.ACTION_CAST_STEP && action <= PlundererEntity.ACTION_CAST_CREW) {
             return;   // evoker-style empty raised arms while casting

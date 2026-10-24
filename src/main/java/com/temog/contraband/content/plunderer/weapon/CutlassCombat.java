@@ -12,7 +12,9 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.monster.Shulker;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -21,12 +23,16 @@ import net.minecraft.world.phys.Vec3;
 public final class CutlassCombat {
     private CutlassCombat() {}
 
-    public static final float BACKSTAB_MULTIPLIER = 1.5F;
+    /** Damage multiplier for a cutlass hit from behind. Applied once, in CutlassEvents only: callers never multiply again. */
+    public static final float BACKSTAB_MULTIPLIER = 2.0F;
+    /** Per-attacker backstab lockout; shorter than a full-charge cutlass swing (~11 ticks) so every proper swing counts. */
+    public static final int BACKSTAB_LOCKOUT_TICKS = 10;
     public static final int LUNGE_COOLDOWN = 40;
     public static final int STEP_COOLDOWN = 50;
     public static final double STEP_RANGE = 4.0;
-    private static final double BEHIND_COS = -0.6428;   // cos(130 deg): attacker within 50 deg of straight behind
-    private static final double BACKSTAB_MAX_DIST = 4.5;
+    private static final double BEHIND_COS = -0.6428;      // cos(130 deg): within 50 deg of straight behind the body
+    private static final double BACKSTAB_REACH = 4.5;      // horizontal, measured to the target's edge
+    private static final double BACKSTAB_MAX_DY = 2.5;
 
     /** Cheap, side-independent gate for the player's active abilities (the server also checks WEAPONS_ENABLED). */
     public static boolean canUseAbilities(Player player) {
@@ -34,21 +40,56 @@ public final class CutlassCombat {
                 && !player.isFallFlying() && !player.getAbilities().flying;
     }
 
-    /** Positional check using head yaw: the attacker stands within 50 degrees of straight behind the target. */
-    public static boolean isBehind(LivingEntity attacker, LivingEntity target) {
+    /**
+     * Full backstab test for a melee hit: the target has a facing, the attacker is within 50 deg of straight behind its
+     * body AND outside the front half of its head's view (a target that looks at you cannot be backstabbed), within
+     * 4.5 blocks of its edge and 2.5 blocks of its height. Riders and their mounts never backstab each other.
+     */
+    public static boolean isBackstab(LivingEntity attacker, LivingEntity target) {
+        if (attacker == null || target == null || attacker == target || !target.isAlive()) return false;
+        if (attacker.getVehicle() == target || target.getVehicle() == attacker) return false;
         double vx = attacker.getX() - target.getX();
         double vz = attacker.getZ() - target.getZ();
         double len = Math.sqrt(vx * vx + vz * vz);
-        if (len < 0.05 || attacker.distanceTo(target) > BACKSTAB_MAX_DIST) return false;
-        float yaw = target.getYHeadRot() * ((float) Math.PI / 180F);
-        double fx = -Math.sin(yaw);
-        double fz = Math.cos(yaw);
-        return (fx * vx + fz * vz) / len <= BEHIND_COS;
+        if (len - target.getBbWidth() * 0.5 > BACKSTAB_REACH || Math.abs(attacker.getY() - target.getY()) > BACKSTAB_MAX_DY) return false;
+        return isBehindPosition(target, attacker.getX(), attacker.getZ());
+    }
+
+    /** Cone-only test with no reach cap, for AI landing checks: is world point (x, z) on the target's back side? */
+    public static boolean isBehindPosition(LivingEntity target, double x, double z) {
+        if (!hasFacing(target)) return false;
+        double vx = x - target.getX();
+        double vz = z - target.getZ();
+        double len = Math.sqrt(vx * vx + vz * vz);
+        if (len < 0.05) return false;
+        vx /= len;
+        vz /= len;
+        Vec3 back = backDirection(target);
+        if (-(back.x * vx + back.z * vz) > BEHIND_COS) return false;   // body forward . v must be <= cos(130 deg)
+        float head = target.getYHeadRot() * ((float) Math.PI / 180F);
+        return -Math.sin(head) * vx + Math.cos(head) * vz <= 0.0;      // and not in front of the head
+    }
+
+    /** Unit horizontal vector out of the target's back (opposite its body yaw). Landing spot: target.position().add(backDirection(t).scale(d)). */
+    public static Vec3 backDirection(LivingEntity target) {
+        float yaw = target.yBodyRot * ((float) Math.PI / 180F);
+        return new Vec3(Math.sin(yaw), 0.0, -Math.cos(yaw));
+    }
+
+    /** @deprecated use {@link #isBackstab}; kept so older callers keep compiling. */
+    @Deprecated
+    public static boolean isBehind(LivingEntity attacker, LivingEntity target) {
+        return isBackstab(attacker, target);
+    }
+
+    /** Sleepers, shulkers and the dragon have no meaningful back. */
+    private static boolean hasFacing(LivingEntity target) {
+        return !target.isSleeping() && !(target instanceof Shulker) && !(target instanceof EnderDragon);
     }
 
     /**
      * Melee hit for mob abilities (Flurry) and the player's lunge. Optionally clears i-frames first so quick swings all
-     * land; adds 0.3 knockback and a sweep particle. Backstab applies through {@link CutlassEvents}.
+     * land; adds 0.3 knockback and a sweep particle. Backstab applies through {@link CutlassEvents} (never multiply here).
      */
     public static boolean strike(LivingEntity attacker, LivingEntity target, float damage, boolean resetIframes) {
         if (!(attacker.level() instanceof ServerLevel level)) return false;

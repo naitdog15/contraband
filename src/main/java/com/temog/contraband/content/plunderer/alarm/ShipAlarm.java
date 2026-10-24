@@ -4,6 +4,7 @@ package com.temog.contraband.content.plunderer.alarm;
 
 import com.temog.contraband.content.galleon.GalleonShips;
 import com.temog.contraband.content.plunderer.PlundererEntity;
+import com.temog.contraband.content.plunderer.PlundererVariant;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -36,7 +37,7 @@ public final class ShipAlarm {
     private static final double HOME_REACH = 48.0D;
 
     /** Returns false (did nothing) when rally is not on a galleon. rally = the bell, or the Captain's feet (PIPE). */
-    public static boolean raise(ServerLevel level, BlockPos rally, int deckY, @Nullable Entity ringer, boolean revealCrew) {
+    public static boolean raise(ServerLevel level, BlockPos rally, int deckY, @Nullable Entity ringer, boolean revealCrew, boolean bellStrike) {
         StructureStart ship = GalleonShips.shipWithPieceAt(level, rally);
         if (ship == null) ship = GalleonShips.shipAt(level, rally);   // PIPE mode: rally is not a bell
         if (ship == null) return false;
@@ -45,16 +46,17 @@ public final class ShipAlarm {
         GalleonShips.info(level, ship).lastAlarmTick = now;
         Vec3 rallyCentre = Vec3.atCenterOf(rally);
         List<PlundererEntity> crew = level.getEntitiesOfClass(PlundererEntity.class, AABB.of(box).inflate(32.0D), e -> {
-            if (!e.isAlive()) return false;
+            if (!e.isAlive() || e.isDecoy()) return false;   // mirage decoys are not crew
             BlockPos home = e.getShipHomePos();
             // Aboard counts, unless homed to a different ship (two close galleons must not overwrite each other's alarm).
             if (box.isInside(e.blockPosition())) return home == null || box.isInside(home);
             return home != null && box.isInside(home) && e.distanceToSqr(rallyCentre) <= HOME_REACH * HOME_REACH;
         });
         for (PlundererEntity e : crew) {
-            e.raiseAlarm(rally, deckY, box, now + ALARM_TICKS);
+            e.raiseAlarm(rally, deckY, box, now + ALARM_TICKS, bellStrike);
             if (ringer instanceof PlundererEntity) e.setBellGlowImmuneUntil(now + CAPTAIN_GLOW_IMMUNE_TICKS);
-            if (revealCrew) {
+            // The invisible Plunderlord keeps his mirage: a player ring must not make him glow.
+            if (revealCrew && !(e.getVariant() == PlundererVariant.CAPTAIN && e.isInvisible())) {
                 e.setBellGlowImmuneUntil(0L);
                 e.addEffect(new MobEffectInstance(MobEffects.GLOWING, REVEAL_TICKS, 0, false, false));
             }

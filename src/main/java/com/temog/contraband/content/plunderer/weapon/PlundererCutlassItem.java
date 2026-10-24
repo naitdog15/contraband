@@ -54,7 +54,7 @@ public class PlundererCutlassItem extends SwordItem {
 
     @Override
     public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
-        tooltip.add(Component.translatable("item.contraband.plunderer_cutlass.tooltip.backstab").withStyle(ChatFormatting.GRAY));
+        tooltip.add(Component.translatable("item.contraband.plunderer_cutlass.tooltip.backstab", ItemStack.ATTRIBUTE_MODIFIER_FORMAT.format(CutlassCombat.BACKSTAB_MULTIPLIER)).withStyle(ChatFormatting.GRAY));
         tooltip.add(Component.translatable("item.contraband.plunderer_cutlass.tooltip.lunge").withStyle(ChatFormatting.GRAY));
         tooltip.add(Component.translatable("item.contraband.plunderer_cutlass.tooltip.step").withStyle(ChatFormatting.GRAY));
     }

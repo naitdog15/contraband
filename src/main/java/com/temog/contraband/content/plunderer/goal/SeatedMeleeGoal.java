@@ -55,6 +55,7 @@ public class SeatedMeleeGoal extends Goal {
 
     @Override
     public boolean canUse() {
+        if (this.mob.isRifleTaskActive()) return false;   // exclusive gunner rifle task
         // C1: require this instance's fixed role to match the mob's actual current seat, so the driver-mode and
         // passenger-mode instances are mutually exclusive and each only ever runs with its own correct flags.
         if (this.driving != (this.mob.getControlledVehicle() != null)) return false;
@@ -63,6 +64,7 @@ public class SeatedMeleeGoal extends Goal {
 
     @Override
     public boolean canContinueToUse() {
+        if (this.mob.isRifleTaskActive()) return false;   // exclusive gunner rifle task
         if (this.driving != (this.mob.getControlledVehicle() != null)) return false;
         return seatedTarget() != null;
     }

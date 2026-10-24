@@ -1,0 +1,67 @@
+{
+  "fallback": "minecraft:empty",
+  "elements": [
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:feature_pool_element",
+        "feature": {
+          "placement": [],
+          "feature": {
+            "config": {
+              "entity": "minecraft:boat",
+              "data": {
+                "boat_type": "dark_oak"
+              },
+              "passengers": [
+                "contraband:plunderer"
+              ],
+              "spread": 4,
+              "attempts": 8,
+              "projection": "terrain_matching",
+              "ground_rule": {
+                "predicate_type": "minecraft:block_match",
+                "block": "minecraft:water"
+              }
+            },
+            "type": "contraband:spawn_entity_with_passengers"
+          }
+        },
+        "projection": "rigid"
+      }
+    },
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:feature_pool_element",
+        "feature": {
+          "placement": [],
+          "feature": {
+            "config": {
+              "entity": "minecraft:boat",
+              "data": {
+                "boat_type": "dark_oak"
+              },
+              "passengers": [],
+              "spread": 4,
+              "attempts": 8,
+              "projection": "terrain_matching",
+              "ground_rule": {
+                "predicate_type": "minecraft:block_match",
+                "block": "minecraft:water"
+              }
+            },
+            "type": "contraband:spawn_entity_with_passengers"
+          }
+        },
+        "projection": "rigid"
+      }
+    },
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:empty_pool_element"
+      }
+    }
+  ]
+}

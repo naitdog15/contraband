@@ -5,6 +5,7 @@ package com.temog.contraband.content.plunderer;
 
 import com.temog.contraband.config.ContrabandConfig;
 import com.temog.contraband.content.plunderer.alarm.ShipBellEvents;
+import com.temog.contraband.content.plunderer.goal.CaptainSounds;
 import com.temog.contraband.content.plunderer.weapon.PlundererWeaponFeature;
 import com.temog.contraband.registry.ContrabandCreativeTabs;
 
@@ -28,11 +29,17 @@ public final class PlundererFeature {
 
     public static void init(IEventBus modBus) {
         PlundererRegistry.init();
+        CaptainSounds.init();   // plunderer v2 lord lane: Plunderlord + shadow-step sounds, before RegisterEvent
         modBus.addListener(PlundererFeature::onAttributes);
         modBus.addListener(PlundererFeature::onSpawnPlacements);
         ContrabandCreativeTabs.addAfter(CreativeModeTabs.SPAWN_EGGS, () -> Items.PILLAGER_SPAWN_EGG,
                 PlundererRegistry.PLUNDERER_SPAWN_EGG, PlundererFeature::enabled);
         PlundererWeaponFeature.init(modBus);
+        MinecraftForge.EVENT_BUS.addListener(OwnedBoatEvents::onAttackEntity);
+        MinecraftForge.EVENT_BUS.addListener(OwnedBoatEvents::onProjectileImpact);
+        MinecraftForge.EVENT_BUS.addListener(OwnedBoatEvents::onExplosionDetonate);
+        MinecraftForge.EVENT_BUS.addListener(OwnedBoatEvents::onEntityJoinLevel);
+        MinecraftForge.EVENT_BUS.addListener(OwnedBoatEvents::onEntityLeaveLevel);
         MinecraftForge.EVENT_BUS.addListener(ShipBellEvents::onVanillaGameEvent);   // W5: player-rung galleon bell
     }
 

@@ -2,6 +2,7 @@
 package com.temog.contraband.content.plunderer.goal;
 
 import com.temog.contraband.Contraband;
+import com.temog.contraband.content.plunderer.PlundererEntity;
 import com.temog.contraband.registry.ContrabandTags;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -38,6 +39,7 @@ public class IAmTheCaptainGoal extends Goal {
     @Override
     public boolean canUse() {
         if (!(this.mob.getVehicle() instanceof Boat b)) return false;
+        if (this.mob instanceof PlundererEntity p && !p.usesCrewBoatAi()) return false;   // v3 boats: the Plunderlord never takes the helm
         if (!this.enabled.getAsBoolean() || !this.mob.getType().is(ContrabandTags.CAN_STEER_BOATS)) return false;
         LivingEntity captain = b.getControllingPassenger();
         if (captain == null || captain == this.mob) return false;

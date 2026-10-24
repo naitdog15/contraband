@@ -1,6 +1,8 @@
 // New (DESIGN2 s6.6). The Captain's ship alarm: bosun call, walk to the galleon's bell and ring it three times; with no
 // reachable bell he only pipes (same alarm, no bell). Captain only (user ruling). Timing facts as in CaptainAbilityGoal:
 // canUse is throttled by game time, the goal ticks itself every tick, flags are fixed in the constructor.
+// After the alarm, CaptainHideGoal takes over (plunderer v2 coward phase). v3: he answers a crew report from inside his quarters,
+// opens the door to reach the bell, and stops ringing once he is provoked (engaged).
 package com.temog.contraband.content.plunderer.goal;
 
 import com.temog.contraband.config.ContrabandConfig;
@@ -19,6 +21,7 @@ import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.level.block.BellBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BellAttachType;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.StructureStart;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
@@ -34,7 +37,9 @@ public class CaptainRingBellGoal extends Goal {
     private static final int CALL_TICKS = 15;            // bosun call before he walks (notes at 0, 4, 8, 14)
     private static final int PIPE_TICKS = 20;
     private static final int WALK_TIMEOUT = 120;
+    private static final int WALK_TIMEOUT_DOOR = 200;    // v3: includes opening the quarters door
     private static final int MAX_GOAL_TICKS = 200;
+    private static final int MAX_GOAL_TICKS_DOOR = 320;
     private static final int RINGS = 3;
     private static final int RING_GAP = 10;
     private static final int COOLDOWN_DONE = 600;
@@ -46,6 +51,7 @@ public class CaptainRingBellGoal extends Goal {
     private enum Mode { BELL, PIPE }
 
     private final PlundererEntity captain;
+    private final CaptainDoorWalk walk;
     private long nextEval;
     private long cooldownUntil;
 
@@ -53,6 +59,9 @@ public class CaptainRingBellGoal extends Goal {
     @Nullable private BlockPos bell;
     @Nullable private BlockPos ringSpot;
     @Nullable private Path ringPath;
+    @Nullable private CaptainQuarters.Layout layout;
+    private boolean viaDoor;           // v3: he starts in the quarters, so the walk goes through the (gold) door
+    private boolean doorWalkBegun;
     private int tickInGoal;
     private int phaseTick;       // ticks in the current stage (call, then walk, then ring)
     private boolean calling;
@@ -62,6 +71,7 @@ public class CaptainRingBellGoal extends Goal {
 
     public CaptainRingBellGoal(PlundererEntity captain) {
         this.captain = captain;
+        this.walk = new CaptainDoorWalk(captain);
         this.setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
     }
 
@@ -73,22 +83,30 @@ public class CaptainRingBellGoal extends Goal {
     @Override
     public boolean canUse() {
         PlundererEntity c = this.captain;
-        if (c.getVariant() != PlundererVariant.CAPTAIN) return false;
+        if (c.getVariant() != PlundererVariant.CAPTAIN || c.isDecoy()) return false;
         long now = c.level().getGameTime();
         if (now < this.nextEval) return false;
         this.nextEval = now + EVAL_INTERVAL;
         if (!ContrabandConfig.Plunderer.SHIP_ALARM.get() || !ContrabandConfig.Plunderer.CAPTAIN_MINIBOSS.get()) return false;
-        if (!c.isAlive() || c.isPassenger() || c.isInWaterOrBubble() || !c.onGround()) return false;
+        if (!c.isAlive() || c.isPassenger() || c.isInWaterOrBubble() || !c.onGround() || c.isCaptainEngaged()) return false;
         LivingEntity target = c.getTarget();
-        if (target == null || !target.isAlive() || !AlarmIntruderTargetGoal.isIntruderType(target) || CombatRangePolicy.isAllied(c, target)
-                || c.distanceToSqr(target) > THREAT_RANGE * THREAT_RANGE || !c.hasLineOfSight(target)) return false;
+        if (!CaptainMind.isThreat(c, target) || !AlarmIntruderTargetGoal.isIntruderType(target)) return false;
+        StructureStart ship = c.getBoardingShip();
+        // Sees the threat himself, or the crew reported it aboard his ship (he may be shut in his quarters).
+        boolean seen = c.distanceToSqr(target) <= THREAT_RANGE * THREAT_RANGE && c.hasLineOfSight(target);
+        if (!seen && !(ship != null && CaptainMind.nearShip(ship, target))) return false;
         if (c.isAlarmed() || now < this.cooldownUntil) return false;
         if (!(c.level() instanceof ServerLevel level)) return false;
-        StructureStart ship = c.getCurrentShip();
         if (ship == null) return false;
-        this.bell = GalleonShips.nearestBell(level, ship, c.position(), THREAT_RANGE);
+        // Reach is the ship's footprint diagonal, not just THREAT_RANGE: on a 47+ long galleon a stern Plunderlord used to miss
+        // the mast bell and silently pipe instead (bell-lane finding).
+        BoundingBox box = ship.getBoundingBox();
+        double reach = Math.max(THREAT_RANGE, Math.sqrt((double) box.getXSpan() * box.getXSpan() + (double) box.getZSpan() * box.getZSpan()));
+        this.bell = GalleonShips.nearestBell(level, ship, c.position(), reach);
         this.ringSpot = null;
         this.ringPath = null;
+        this.layout = CaptainQuarters.of(level, ship, c);
+        this.viaDoor = false;
         if (this.bell != null) this.planRingSpot(level, this.bell);
         this.mode = this.ringSpot != null ? Mode.BELL : Mode.PIPE;
         return true;
@@ -111,10 +129,17 @@ public class CaptainRingBellGoal extends Goal {
         }
         int yHint = ShipAlarm.bellDeckY(level, state, bell);
         PathNavigation nav = this.captain.getNavigation();
+        // From inside the quarters a closed gold door makes createPath fail, so take the first stand and walk through the door.
+        boolean fromInside = this.layout != null && this.layout.contains(this.captain);
         for (BlockPos c : candidates) {
             Vec3 feet = ShadowStep.findStand(level, this.captain, c.getX() + 0.5D, yHint, c.getZ() + 0.5D);
             if (feet == null) continue;
             BlockPos spot = BlockPos.containing(feet);
+            if (fromInside) {
+                this.ringSpot = spot;
+                this.viaDoor = true;
+                return;
+            }
             Path path = nav.createPath(spot, 0);
             if (path != null && path.canReach()) {
                 this.ringSpot = spot;
@@ -135,12 +160,14 @@ public class CaptainRingBellGoal extends Goal {
         this.rings = 0;
         this.raised = false;
         this.done = false;
+        this.doorWalkBegun = false;
     }
 
     @Override
     public boolean canContinueToUse() {
         // Losing the target does not cancel it: once started he finishes the alarm.
-        return !this.done && this.captain.isAlive() && !this.captain.isPassenger() && this.tickInGoal < MAX_GOAL_TICKS;
+        return !this.done && this.captain.isAlive() && !this.captain.isPassenger() && !this.captain.isCaptainEngaged()
+                && this.tickInGoal < (this.viaDoor ? MAX_GOAL_TICKS_DOOR : MAX_GOAL_TICKS);
     }
 
     @Override
@@ -179,7 +206,7 @@ public class CaptainRingBellGoal extends Goal {
         this.playCall(level);
         if (++this.phaseTick >= PIPE_TICKS) {
             // The rally point becomes the Captain's own position; raise() finds the ship through shipAt.
-            this.raised = ShipAlarm.raise(level, this.captain.blockPosition(), this.captain.getBlockY(), this.captain, false);
+            this.raised = ShipAlarm.raise(level, this.captain.blockPosition(), this.captain.getBlockY(), this.captain, false, false);
             this.done = true;
         }
     }
@@ -212,6 +239,19 @@ public class CaptainRingBellGoal extends Goal {
                 && this.captain.distanceToSqr(spot.getX() + 0.5D, this.captain.getY(), spot.getZ() + 0.5D) <= SPOT_DIST_SQR
                 && this.captain.distanceToSqr(bellCentre) <= RING_DIST_SQR;
         if (!this.raised && !atSpot) {
+            if (this.viaDoor) {
+                // Through the quarters door (opened by hand), leaving it open behind him: the hide goal shuts it on the way back.
+                if (++this.phaseTick > WALK_TIMEOUT_DOOR) {
+                    this.switchToPipe();
+                    return;
+                }
+                if (!this.doorWalkBegun) {
+                    this.doorWalkBegun = true;
+                    this.walk.begin(this.layout, spot, 1.2D, false);
+                }
+                if (this.walk.tick() == CaptainDoorWalk.Status.FAILED) this.switchToPipe();
+                return;
+            }
             // Walk to the ring spot; a stale or finished path is re-planned from the same spot.
             if (++this.phaseTick > WALK_TIMEOUT) {
                 this.switchToPipe();
@@ -226,7 +266,7 @@ public class CaptainRingBellGoal extends Goal {
         this.captain.getNavigation().stop();
         this.captain.getLookControl().setLookAt(bellCentre.x, bellCentre.y, bellCentre.z);
         if (!this.raised) {
-            this.raised = ShipAlarm.raise(level, bell, spot.getY(), this.captain, false);
+            this.raised = ShipAlarm.raise(level, bell, spot.getY(), this.captain, false, true);
             this.phaseTick = 0;
             if (!this.raised) {
                 this.done = true;
@@ -255,5 +295,8 @@ public class CaptainRingBellGoal extends Goal {
         this.bell = null;
         this.ringSpot = null;
         this.ringPath = null;
+        this.walk.stop();
+        this.layout = null;
+        this.viaDoor = false;
     }
 }

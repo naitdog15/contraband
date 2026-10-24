@@ -219,6 +219,10 @@ dependencies {
     runtimeOnly fg.deobf("mezz.jei:jei-1.20.1-forge:${jei_version}")
     runtimeOnly fg.deobf("maven.modrinth:jade:${jade_version}")
 
+    // Not Mine Legacy (mandatory in mods.toml). Staged from run/mods_raw as local.runmods:notminelegacy:1.0.0;
+    // the filename notminelegacy-1.0.0.jar is load-bearing. compileOnly: never bundled.
+    compileOnly fg.deobf('local.runmods:notminelegacy:1.0.0')
+
     // Companion/sibling mod jars for in-dev testing, if any, go here as:
     //   compileOnly fg.deobf('local.runmods:<modid>:<version>')
     // after dropping the jar into run/mods_raw. See README.md.

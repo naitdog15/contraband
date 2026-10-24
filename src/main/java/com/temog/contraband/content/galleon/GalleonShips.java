@@ -3,10 +3,13 @@ package com.temog.contraband.content.galleon;
 import com.temog.contraband.Contraband;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Registry;
 import net.minecraft.core.SectionPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.BellBlock;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.chunk.LevelChunk;
@@ -24,34 +27,60 @@ import java.util.Map;
 import java.util.WeakHashMap;
 
 /**
- * W4 (DESIGN2 s6.2): "which galleon is this" lookups and the per-ship bell cache the ship alarm uses.
- * Only naturally generated galleons are found: vanilla /place structure records no StructureStart or references.
+ * W4 (DESIGN2 s6.2): "which ship is this" lookups and the per-ship bell cache the ship alarm uses.
+ * A ship is any structure in {@link #SHIPS} (the galleon and the pirate ships); only those in {@link #LORD_SHIPS} get a
+ * Plunderlord and captain's quarters.
+ * Only naturally generated ships are found: vanilla /place structure records no StructureStart or references.
  * Everything is transient (no SavedData) and main-thread only; callers pass positions in loaded chunks.
  */
 public final class GalleonShips {
     private GalleonShips() {}
 
+    /** The original galleon. It is listed in both tags below; nothing looks it up by key any more. */
     public static final ResourceKey<Structure> GALLEON_KEY = ResourceKey.create(Registries.STRUCTURE, Contraband.id("galleon"));
+
+    /** Structures the crew AI treats as ships (ropes, boats, alarm, bells, parrot cap, ship pathing). Must list the galleon. */
+    public static final TagKey<Structure> SHIPS = TagKey.create(Registries.STRUCTURE, Contraband.id("plunderer_ships"));
+    /** The ships among {@link #SHIPS} that get a Plunderlord (CaptainShipLedger) and quarters. Must list the galleon. */
+    public static final TagKey<Structure> LORD_SHIPS = TagKey.create(Registries.STRUCTURE, Contraband.id("plunderlord_ships"));
 
     private static final int RESCAN_TICKS = 6000;
     private static final int RESCAN_TICKS_INCOMPLETE = 600;   // no bell found yet, or some chunk was unloaded
 
     private static final Map<ServerLevel, Long2ObjectOpenHashMap<ShipInfo>> INFOS = new WeakHashMap<>();
 
-    /** Galleon start with a PIECE containing pos (a block on the ship: bells), or null. */
+    /** Ship start with a PIECE containing pos (a block on the ship: bells), or null. */
     @Nullable
     public static StructureStart shipWithPieceAt(ServerLevel level, BlockPos pos) {
-        StructureStart start = level.structureManager().getStructureWithPieceAt(pos, GALLEON_KEY);
+        StructureStart start = level.structureManager().getStructureWithPieceAt(pos, SHIPS);
         return start.isValid() ? start : null;
     }
 
-    /** Galleon start whose overall bounding box contains pos (anything "on board", incl. water between pieces), or null. */
+    /** Ship start whose overall bounding box contains pos (anything "on board", incl. water between pieces), or null. */
     @Nullable
     public static StructureStart shipAt(ServerLevel level, BlockPos pos) {
-        Structure structure = level.registryAccess().registryOrThrow(Registries.STRUCTURE).get(GALLEON_KEY);
-        if (structure == null) return null;   // datapack removed the galleon
-        StructureStart start = level.structureManager().getStructureAt(pos, structure);
-        return start.isValid() ? start : null;
+        // Tag form of StructureManager.getStructureAt, which only takes a single Structure. startsForStructure returns
+        // valid starts only.
+        Registry<Structure> registry = level.registryAccess().registryOrThrow(Registries.STRUCTURE);
+        for (StructureStart start : level.structureManager().startsForStructure(new ChunkPos(pos), s -> isIn(registry, s, SHIPS))) {
+            if (start.getBoundingBox().isInside(pos)) return start;
+        }
+        return null;
+    }
+
+    /** True when this ship gets a Plunderlord: its structure is in {@link #LORD_SHIPS}. */
+    public static boolean hasPlunderlord(ServerLevel level, StructureStart ship) {
+        return isIn(level.registryAccess().registryOrThrow(Registries.STRUCTURE), ship.getStructure(), LORD_SHIPS);
+    }
+
+    /** The ship's hull profile: its {@code ship_profile}, or the galleon's values (galleon.json has none). */
+    public static GalleonStructure.ShipProfile profile(StructureStart ship) {
+        return ship.getStructure() instanceof GalleonStructure g ? g.profile() : GalleonStructure.ShipProfile.GALLEON;
+    }
+
+    /** The holder test vanilla uses in StructureManager.getStructureWithPieceAt(BlockPos, TagKey). */
+    private static boolean isIn(Registry<Structure> registry, Structure structure, TagKey<Structure> tag) {
+        return registry.getHolder(registry.getId(structure)).map(h -> h.is(tag)).orElse(false);
     }
 
     /** Cached per ship; the same instance survives bell rescans, so the W5 alarm timestamps persist until unload. */

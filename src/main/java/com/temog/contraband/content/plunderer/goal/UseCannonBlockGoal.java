@@ -3,6 +3,7 @@ package com.temog.contraband.content.plunderer.goal;
 
 import com.temog.contraband.content.plunderer.PlundererCannonsFeature;
 import com.temog.contraband.content.plunderer.PlundererCannonsRegistry;
+import com.temog.contraband.content.plunderer.PlundererEntity;
 import com.temog.contraband.core.cannon.BlockCannonAdapter;
 import com.temog.contraband.core.cannon.CannonClaimManager;
 import com.temog.contraband.core.cannon.MobCannonSupply;
@@ -115,12 +116,72 @@ public class UseCannonBlockGoal extends MoveToBlockGoal {
 
     @Override
     public boolean canUse() {
+        if (this.mob instanceof PlundererEntity rifleP && rifleP.isRifleTaskActive()) return false;   // exclusive gunner rifle task
         if (!PlundererCannonsFeature.isActive()) return false;
         if (this.mob.isPassenger()
                 || !CombatRangePolicy.canStartBlockCannon(this.mob, this.mob.getTarget())) {
             return false;
         }
+        // v3 boats: never walk to a cannon for a target inside a galleon's box (the shot would be refused anyway)
+        LivingEntity shotTarget = this.mob.getTarget();
+        if (shotTarget != null && this.mob instanceof PlundererEntity p && isGalleonUnsafeTarget(p, shotTarget, null)) return false;
+        // A target on the water is allocated a cannon at once (the dive/launch goals wait for it), not after the full interval.
+        if (shotTarget != null && PlundererAICommon.isAtSea(shotTarget)) this.nextStartTick = Math.min(this.nextStartTick, SEA_TARGET_CHECK_INTERVAL);
         return super.canUse();
+    }
+
+    private static final int SEA_TARGET_CHECK_INTERVAL = 20;
+
+    /** The crewman has a target a deck cannon should engage (start gates of the goal itself), loaded or not. */
+    public static boolean wantsCannonFor(PlundererEntity p, LivingEntity target) {
+        return PlundererCannonsFeature.isActive() && target != null && target.isAlive()
+                && CombatRangePolicy.canStartBlockCannon(p, target) && !isGalleonUnsafeTarget(p, target, null);
+    }
+
+    /**
+     * Cannon-first: whether a cannon this crewman could man right now exists for {@code target} (near-side ordering is
+     * findNearestBlock's job). Same start gates and candidate checks as the goal itself; mutates nothing.
+     */
+    public static boolean hasUsableCannonFor(PlundererEntity p, LivingEntity target) {
+        return anyUsableCannon(p, target, null);
+    }
+
+    /**
+     * owner 2026-10-18: cannon-first for the crewman that owns this goal. Same as {@link #hasUsableCannonFor} but also
+     * skips the cannons this goal rejected after refused shots, so a gun that cannot hit no longer pins him on deck.
+     */
+    public boolean hasUsableCannonNow(LivingEntity target) {
+        if (!(this.mob instanceof PlundererEntity p)) return false;
+        long now = p.level().getGameTime();
+        this.rejected.values().removeIf(until -> now >= until);
+        return anyUsableCannon(p, target, this.rejected);
+    }
+
+    private static boolean anyUsableCannon(PlundererEntity p, LivingEntity target, @Nullable java.util.Map<BlockPos, Long> skip) {
+        if (!wantsCannonFor(p, target) || !(p.level() instanceof ServerLevel level)) return false;
+        PoiType usable = PlundererCannonsRegistry.USABLE_CANNON.get();
+        return level.getPoiManager()
+                .getInRange(holder -> holder.value() == usable, p.blockPosition(), CANNON_SEARCH_RANGE, PoiManager.Occupancy.ANY)
+                .map(PoiRecord::getPos)
+                .anyMatch(pos -> {
+                    if (skip != null && skip.containsKey(pos)) return false;
+                    if (!p.isWithinRestriction(pos) || !level.hasChunkAt(pos)) return false;
+                    BlockCannonAdapter c = BlockCannonAdapter.of(level, pos);
+                    if (c == null) return false;
+                    boolean stocked = MobCannonSupply.mobIgnoresFuel(p) ? MobCannonSupply.hasProjectile(c) : c.hasSomeFuelAndProjectile();
+                    return !c.isPlayerUsing() && CannonClaimManager.isAvailableTo(c.mountId(), p) && stocked && hasUsableAmmo(c, p)
+                            && facesTarget(p, c, target);   // owner 2026-10-18: the across-deck gun is no candidate
+                });
+    }
+
+    /**
+     * owner 2026-10-18: false for a ship cannon on the far side of the deck from the target. MountedCannonAi#isInboardShot
+     * refuses every shot from it, so walking to it only ends in a give-up. Bearing in entity yaw convention (0 = +z).
+     */
+    static boolean facesTarget(PlundererEntity p, BlockCannonAdapter c, LivingEntity target) {
+        Vec3 pivot = c.pivotPosition();
+        float bearing = (float) (Mth.atan2(-(target.getX() - pivot.x), target.getZ() - pivot.z) * Mth.RAD_TO_DEG);
+        return !isInboardShot(p, c, bearing);
     }
 
     @Override
@@ -146,6 +207,7 @@ public class UseCannonBlockGoal extends MoveToBlockGoal {
 
     @Override
     public boolean canContinueToUse() {
+        if (this.mob instanceof PlundererEntity rifleP && rifleP.isRifleTaskActive()) return false;   // exclusive gunner rifle task
         if (this.giveUp) return false;
         if (!PlundererCannonsFeature.isActive()) return false;
         // Separate from canUse() (S1: "continuation must not call canUse()") - canContinueBlockCannon uses the
@@ -206,12 +268,20 @@ public class UseCannonBlockGoal extends MoveToBlockGoal {
 
         for (BlockPos pos : found) {
             if (this.mob.isWithinRestriction(pos)
-                    && this.isValidTarget(level, pos)) {
+                    && this.isValidTarget(level, pos)
+                    && this.facesLiveTarget(level, pos, target)) {
                 this.blockPos = pos;
                 return true;
             }
         }
         return false;
+    }
+
+    // owner 2026-10-18: never walk to the across-deck gun (see facesTarget); no target or a non-Plunderer keeps the old pick
+    private boolean facesLiveTarget(ServerLevel level, BlockPos pos, @Nullable LivingEntity target) {
+        if (target == null || !target.isAlive() || !(this.mob instanceof PlundererEntity p)) return true;
+        BlockCannonAdapter c = BlockCannonAdapter.of(level, pos);
+        return c == null || facesTarget(p, c, target);
     }
 
     @Override

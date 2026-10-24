@@ -1,0 +1,32 @@
+{
+  "fallback": "minecraft:empty",
+  "elements": [
+    {
+      "weight": 4,
+      "element": {
+        "element_type": "contraband:dry_single_pool_element",
+        "location": "contraband:ships/schooner/slot_gal_0",
+        "processors": "contraband:galleon",
+        "projection": "rigid"
+      }
+    },
+    {
+      "weight": 3,
+      "element": {
+        "element_type": "contraband:dry_single_pool_element",
+        "location": "contraband:ships/schooner/slot_gal_1",
+        "processors": "contraband:galleon",
+        "projection": "rigid"
+      }
+    },
+    {
+      "weight": 3,
+      "element": {
+        "element_type": "contraband:dry_single_pool_element",
+        "location": "contraband:ships/schooner/slot_gal_2",
+        "processors": "contraband:galleon",
+        "projection": "rigid"
+      }
+    }
+  ]
+}

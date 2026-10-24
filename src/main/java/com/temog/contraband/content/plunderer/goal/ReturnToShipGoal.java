@@ -28,7 +28,9 @@
 package com.temog.contraband.content.plunderer.goal;
 
 import com.temog.contraband.content.plunderer.PlundererEntity;
+import com.temog.contraband.content.plunderer.nav.HullAccess;
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.vehicle.Boat;
 import net.minecraft.world.phys.Vec3;
@@ -62,8 +64,8 @@ public class ReturnToShipGoal extends Goal {
 
     @Override
     public boolean canUse() {
-        if (isBlockedByVehicle() || this.plunderer.getTarget() != null) return false;
-        BlockPos home = this.plunderer.getShipHomePos();
+        if (isBlockedByVehicle() || (this.plunderer.getTarget() != null && !isSeaReturn())) return false;
+        BlockPos home = shipHome();
         if (home == null) {
             this.returning = false;
             this.plunderer.clearRescueReturn();
@@ -72,6 +74,7 @@ public class ReturnToShipGoal extends Goal {
         // Astra reserve-boat review C4: a rescue return (just mounted a reserve boat, SummonBoatGoal) engages
         // immediately regardless of the ordinary trigger/restrict radii below - it can start well inside them and
         // still be stranded in open water beside the galleon.
+        if (isSeaReturn()) this.plunderer.requestRescueReturn();
         if (this.plunderer.isRescueReturnRequested()) {
             this.returning = true;
             return true;
@@ -92,10 +95,10 @@ public class ReturnToShipGoal extends Goal {
             this.returning = false;
             return false;
         }
-        // Combat takes priority and stops this goal, but does NOT clear `returning`: once the target clears,
+        // Reachable combat stops this goal, but does NOT clear `returning`: once the target clears,
         // canUse() above resumes the walk home without needing to re-cross the outer trigger radius.
-        if (this.plunderer.getTarget() != null) return false;
-        BlockPos home = this.plunderer.getShipHomePos();
+        if (this.plunderer.getTarget() != null && !isSeaReturn()) return false;
+        BlockPos home = shipHome();
         if (home == null) {
             this.returning = false;
             this.plunderer.clearRescueReturn();
@@ -103,8 +106,9 @@ public class ReturnToShipGoal extends Goal {
         }
         // Astra reserve-boat review C4: a rescue return holds until the tighter dock radius, ignoring the ordinary
         // restrict radius (which can still be open water for a plunderer that only just got a boat under it).
+        if (isSeaReturn()) this.plunderer.requestRescueReturn();
         if (this.plunderer.isRescueReturnRequested()) {
-            if (!isFartherThan(home, PlundererAICommon.SHIP_HOME_RESCUE_DOCK_RADIUS)) {
+            if (!isFartherThan(returnDestination(home), PlundererAICommon.SHIP_HOME_RESCUE_DOCK_RADIUS)) {
                 this.plunderer.clearRescueReturn();
                 this.returning = false;
                 return false;
@@ -140,11 +144,48 @@ public class ReturnToShipGoal extends Goal {
     }
 
     private void repath() {
-        BlockPos home = this.plunderer.getShipHomePos();
+        BlockPos home = shipHome();
         if (home == null) return;
+        home = returnDestination(home);
         boolean pathed = this.plunderer.getNavigation()
                 .moveTo(home.getX() + 0.5D, home.getY(), home.getZ() + 0.5D, SPEED_MODIFIER);
+        if (!pathed && isSeaReturn() && !this.plunderer.isPassenger()) {
+            this.plunderer.getMoveControl().setWantedPosition(home.getX() + 0.5D, this.plunderer.getY(),
+                    home.getZ() + 0.5D, SPEED_MODIFIER);
+        }
         this.ticksUntilRepath = pathed ? REPATH_INTERVAL : RETRY_DELAY_ON_FAIL;
+    }
+
+    private BlockPos shipHome() {
+        BlockPos home = this.plunderer.getShipHomePos();
+        if (home != null || !PlundererAICommon.isShipBoundCrew(this.plunderer)) return home;
+        var ship = this.plunderer.getBoardingShip();
+        return ship == null ? null : ship.getBoundingBox().getCenter();
+    }
+
+    private boolean isSeaReturn() {
+        return PlundererAICommon.isShipBoundCrew(this.plunderer)
+                && this.plunderer.getZone() == PlundererZones.PlundererZone.SEAS
+                // a target at sea is a chase (BoatPursuit/melee own it), never a reason to sail home
+                && !PlundererAICommon.seaChaseHolds(this.plunderer);
+    }
+
+    private BlockPos returnDestination(BlockPos home) {
+        if (this.plunderer.getZone() != PlundererZones.PlundererZone.SEAS
+                || !(this.plunderer.level() instanceof ServerLevel level)) return home;
+        var ship = this.plunderer.getBoardingShip();
+        if (ship == null) return home;
+        BlockPos best = home;
+        double bestDistance = Double.MAX_VALUE;
+        for (var rope : HullAccess.ropes(level, ship)) {
+            if (!HullAccess.isRopeStillUsable(level, rope)) continue;
+            double distance = this.plunderer.distanceToSqr(Vec3.atCenterOf(rope.berth()));
+            if (distance < bestDistance) {
+                best = rope.berth();
+                bestDistance = distance;
+            }
+        }
+        return best;
     }
 
     /** C3: only a passenger that isn't driving a Boat is blocked; a controlling boat passenger returns by boat. */

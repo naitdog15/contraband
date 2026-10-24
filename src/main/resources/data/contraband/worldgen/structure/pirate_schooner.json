@@ -1,0 +1,29 @@
+{
+  "type": "contraband:galleon",
+  "biomes": "#contraband:has_pirate_ships",
+  "spawn_overrides": {
+    "monster": {
+      "bounding_box": "piece",
+      "spawns": []
+    }
+  },
+  "step": "surface_structures",
+  "start_pool": "contraband:ships/schooner/start",
+  "y_offset": -2,
+  "require_sea_level": true,
+  "biome_point": {
+    "continentalness": { "min": -1.05, "max": -0.25 },
+    "temperature": { "min": -0.45, "max": 2 },
+    "humidity": { "min": -2, "max": 2 },
+    "erosion": { "min": -2, "max": 2 },
+    "depth": { "min": -2, "max": 2 },
+    "weirdness": { "min": -2, "max": 2 },
+    "offset": 0
+  },
+  "ship_profile": {
+    "hull_top": 9,
+    "main_deck": 5,
+    "captain_door": { "door": [7, 5, 6], "inside": [6, 5, 6], "outside": [8, 5, 6], "seed": [4, 5, 6] },
+    "spawn_decks": [9, 5, 2]
+  }
+}

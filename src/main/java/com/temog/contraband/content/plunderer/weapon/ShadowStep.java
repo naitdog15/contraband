@@ -2,17 +2,18 @@ package com.temog.contraband.content.plunderer.weapon;
 
 import javax.annotation.Nullable;
 
+import com.temog.contraband.content.plunderer.goal.CaptainFx;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
@@ -23,7 +24,7 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 /**
- * Shared blink routine for the player's cutlass, the Captain, the crew spawner and the Gunner's retreat. Nobody calls
+ * Shared blink routine for the player's cutlass, the Captain, the (unregistered since plunderer v2) crew spawner and the Gunner's retreat. Nobody calls
  * {@link #isSafeStand} on a raw position: everybody goes through {@link #findStand}, which snaps to the floor first.
  */
 public final class ShadowStep {
@@ -97,8 +98,13 @@ public final class ShadowStep {
 
     /** Teleports {@code user} to the feet position {@code dest} with bursts and sound at both ends. */
     public static void blink(ServerLevel level, LivingEntity user, Vec3 dest, boolean invisible) {
+        blink(level, user, dest, invisible, true);
+    }
+
+    /** As above; {@code bursts=false} is the Plunderlord's silent Mirage teleport (Astra lord-vfx: no E6 on the Mirage relocation). */
+    public static void blink(ServerLevel level, LivingEntity user, Vec3 dest, boolean invisible, boolean bursts) {
         if (user.isPassenger() || user.isVehicle()) return;
-        burst(level, user.getX(), user.getY(), user.getZ());
+        if (bursts) burst(level, user, user.getX(), user.getY(), user.getZ());
         if (user instanceof ServerPlayer player) {
             player.connection.teleport(dest.x, dest.y, dest.z, player.getYRot(), player.getXRot());
         } else {
@@ -107,16 +113,13 @@ public final class ShadowStep {
             if (user instanceof net.minecraft.world.entity.Mob mob) mob.getNavigation().stop();
         }
         user.resetFallDistance();
-        burst(level, dest.x, dest.y, dest.z);
+        if (bursts) burst(level, user, dest.x, dest.y, dest.z);
         if (invisible) {
             user.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY, 30, 0, false, false, false));
         }
     }
 
-    private static void burst(ServerLevel level, double x, double y, double z) {
-        level.sendParticles(ParticleTypes.LARGE_SMOKE, x, y + 1.0, z, 8, 0.3, 0.5, 0.3, 0.02);
-        level.sendParticles(ParticleTypes.PORTAL, x, y + 1.0, z, 10, 0.3, 0.5, 0.3, 0.3);
-        level.sendParticles(ParticleTypes.POOF, x, y + 0.2, z, 4, 0.3, 0.1, 0.3, 0.02);
-        level.playSound(null, x, y, z, SoundEvents.ENDERMAN_TELEPORT, SoundSource.PLAYERS, 0.7F, 1.3F);
+    private static void burst(ServerLevel level, LivingEntity user, double x, double y, double z) {
+        CaptainFx.blinkBurst(level, x, y, z, user instanceof Player ? SoundSource.PLAYERS : SoundSource.HOSTILE);
     }
 }

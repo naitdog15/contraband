@@ -14,7 +14,10 @@ public final class PlundererWeaponFeature {
 
     public static void init(IEventBus modBus) {
         PlundererWeaponRegistry.init();
+        RifleRegistry.bootstrap();   // rifle sounds + particle types, before RegisterEvent
         MinecraftForge.EVENT_BUS.addListener(CutlassEvents::onLivingHurt);
+        MinecraftForge.EVENT_BUS.addListener(RifleDelayedShots::onLevelTick);
+        MinecraftForge.EVENT_BUS.addListener(RifleDelayedShots::onLevelUnload);
         ContrabandCreativeTabs.addAfter(CreativeModeTabs.COMBAT, () -> Items.DIAMOND_SWORD,
                 PlundererWeaponRegistry.CUTLASS, PlundererWeaponFeature::enabled);
         ContrabandCreativeTabs.addAfter(CreativeModeTabs.COMBAT, () -> Items.CROSSBOW,

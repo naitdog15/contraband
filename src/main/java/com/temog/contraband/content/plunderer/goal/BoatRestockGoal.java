@@ -80,7 +80,9 @@ public class BoatRestockGoal extends Goal {
 
     @Override
     public boolean canUse() {
+        if (this.mob.isRifleTaskActive()) return false;   // exclusive gunner rifle task
         if (!PlundererCannonsFeature.isActive() || !this.enabled.getAsBoolean()) return false;
+        if (!this.mob.usesCrewBoatAi()) return false;   // v3 boats: the Plunderlord is not boat crew
         if (!(this.mob.getControlledVehicle() instanceof CannonBoatEntity candidate) || !candidate.isAlive()) return false;
         if (this.mob.level().getGameTime() < this.nextStartGameTime) return false;
         // C4 (Astra r3): the quiet window is observed once per real server tick by PlundererEntity, independently of
@@ -135,6 +137,7 @@ public class BoatRestockGoal extends Goal {
 
     @Override
     public boolean canContinueToUse() {
+        if (this.mob.isRifleTaskActive()) return false;   // exclusive gunner rifle task
         if (!PlundererCannonsFeature.isActive() || !this.enabled.getAsBoolean()) return false;
         if (!this.claimed || this.boat == null || this.pilePos == null || this.berthPos == null) return false;
         if (!(this.mob.getControlledVehicle() instanceof CannonBoatEntity current) || current != this.boat || !current.isAlive()) {

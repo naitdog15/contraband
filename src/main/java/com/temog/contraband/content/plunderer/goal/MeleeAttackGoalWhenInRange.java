@@ -18,6 +18,7 @@ public class MeleeAttackGoalWhenInRange extends MeleeAttackGoal {
 
     @Override
     public boolean canUse() {
+        if (this.mob instanceof PlundererEntity rifleP && rifleP.isRifleTaskActive()) return false;   // exclusive gunner rifle task
         // SB3: a co-passenger (e.g. the other seat of a shared boat) is SeatedMeleeGoal's case, not this one - it
         // has no pathing, and vanilla MeleeAttackGoal#canUse would otherwise try to createPath to a co-located
         // target.
@@ -29,6 +30,7 @@ public class MeleeAttackGoalWhenInRange extends MeleeAttackGoal {
 
     @Override
     public boolean canContinueToUse() {
+        if (this.mob instanceof PlundererEntity rifleP && rifleP.isRifleTaskActive()) return false;   // exclusive gunner rifle task
         return CombatRangePolicy.meleeEligible(this.mob, this.mob.getTarget())
                 && !CombatRangePolicy.isCoPassenger(this.mob, this.mob.getTarget())
                 && !seaPursuit()

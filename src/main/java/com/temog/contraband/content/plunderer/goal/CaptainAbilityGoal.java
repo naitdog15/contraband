@@ -8,7 +8,6 @@ package com.temog.contraband.content.plunderer.goal;
 import com.temog.contraband.config.ContrabandConfig;
 import com.temog.contraband.content.plunderer.PlundererEntity;
 import com.temog.contraband.content.plunderer.PlundererVariant;
-import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
@@ -65,15 +64,14 @@ public abstract class CaptainAbilityGoal extends Goal {
     protected boolean baseCanUse(boolean ignoreGap, boolean ignoreFlurryPending) {
         PlundererEntity c = this.captain;
         if (c.getVariant() != PlundererVariant.CAPTAIN || !ContrabandConfig.Plunderer.CAPTAIN_MINIBOSS.get()) return false;
+        if (c.isDecoy() || c.isHiding() || c.isCaptainHoldingBack()) return false;   // decoys never cast; none during the coward phase or before the stand-off ends
         if (!c.isAlive() || c.isPassenger() || c.isInWaterOrBubble() || c.isInLava()) return false;
         if (!ignoreGap && c.getNextAbilityTick() > c.level().getGameTime()) return false;
         if (!ignoreFlurryPending && c.isFlurryPending()) return false;
         LivingEntity target = c.getTarget();
         if (!targetEligible(target) || !c.hasLineOfSight(target)) return false;
-        // Ship leash: pulled away from his ship he just fights as a plain melee plunderer (anti-kiting tradeoff).
-        BlockPos home = c.getShipHomePos();
-        int leash = PlundererAICommon.SHIP_HOME_RESTRICT_RADIUS;
-        return home == null || c.distanceToSqr(Vec3.atCenterOf(home)) <= (double) (leash * leash);
+        // Ship leash: pulled away from his own ship he just fights as a plain melee plunderer (anti-kiting tradeoff).
+        return CaptainShipBounds.withinLeash(c);
     }
 
     protected boolean targetEligible(LivingEntity target) {

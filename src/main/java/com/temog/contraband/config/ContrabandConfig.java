@@ -1,6 +1,7 @@
 package com.temog.contraband.config;
 
 import com.temog.contraband.Contraband;
+import com.temog.contraband.content.plunderer.weapon.RifleAmmo;
 import com.temog.contraband.core.cannon.CannonFireService;
 import net.mehvahdjukaar.moonlight.api.platform.configs.ConfigBuilder;
 import net.mehvahdjukaar.moonlight.api.platform.configs.ConfigSpec;
@@ -432,13 +433,22 @@ public final class ContrabandConfig {
         public static Supplier<Double> SOLO_BOAT_SPEED;
         public static Supplier<Double> CREW_BOAT_SPEED;
         public static Supplier<Boolean> CAPTAIN_MINIBOSS;
-        public static Supplier<Boolean> CAPTAIN_CREW_CALL;
+        public static Supplier<Integer> CAPTAIN_LAST_STAND_CREW;   // v3 lord
         public static Supplier<Boolean> GUNNER_RIFLE;
         public static Supplier<Boolean> WEAPONS_ENABLED;
         public static Supplier<Boolean> SHIP_PATHING;   // W2
         public static Supplier<Boolean> HUNT_AT_SEA;   // W3
         public static Supplier<Boolean> SHIP_ALARM;   // W5
         public static Supplier<Boolean> SHIP_BELL_REVEAL;   // W5
+        public static Supplier<Boolean> BOAT_BOARDING;   // v3 boats
+        public static Supplier<Integer> BOAT_IDLE_BOARD_SECONDS;   // v3 boats
+        public static Supplier<Boolean> LAUNCH_BOATS;   // v3 boats
+        public static Supplier<Boolean> ROPE_DIVE_ENABLED;
+        public static Supplier<Integer> ROPE_DIVE_GRACE_TICKS;
+        public static Supplier<Integer> ROPE_DIVE_RAMP_TICKS;
+        public static Supplier<Double> ROPE_DIVE_MAX_CHANCE;
+        public static Supplier<Integer> MAX_BOAT_CHASERS;   // v3 boats
+        public static Supplier<Double> BOAT_TARGET_LEAVE_CHANCE;   // owner 2026-10-18
 
         static void init(ConfigBuilder b) {
             b.push("plunderer");
@@ -464,13 +474,15 @@ public final class ContrabandConfig {
             CREW_BOAT_SPEED = b.comment("Multiplier of vanilla player rowing speed for a boat carrying two Plunderers "
                             + "(driver + lookout).")
                     .define("crew_boat_speed", 1.0, 0.0, 4.0);
-            CAPTAIN_MINIBOSS = b.comment("The Plunderer Captain fights as a mini-boss: boss bar, telegraphed Shadow Step and "
-                            + "Cutlass Flurry, and a phase change at half health. Off: the Captain is a plain melee "
-                            + "plunderer with a cutlass.")
+            CAPTAIN_MINIBOSS = b.comment("The Plunderlord fights as a mini-boss: boss bar, telegraphed Shadow Step and "
+                            + "Cutlass Flurry, and a phase change at half health. He stays in his quarters until "
+                            + "provoked or until few crew are left, then lures the intruder out to the open deck. "
+                            + "Off: the Plunderlord is a plain melee plunderer with a cutlass.")
                     .define("captain_miniboss", true);
-            CAPTAIN_CREW_CALL = b.comment("The Captain may call temporary crew plunderers mid-fight (at most 8 per Captain). "
-                            + "Off: no crew calls.")
-                    .define("captain_crew_call", true);
+            CAPTAIN_LAST_STAND_CREW = b.comment("The Plunderlord keeps to his quarters and leaves the fighting to his crew. He only "
+                            + "comes out to fight when he is hurt, when an intruder enters his quarters or corners him, or when this "
+                            + "many crew or fewer are left aboard (0 = only when he is the last one). Needs captain_miniboss.")
+                    .define("captain_last_stand_crew", 1, 0, 32);
             GUNNER_RIFLE = b.comment("Gunners aim and fire a Flintlock Rifle at targets within 18 blocks, with a "
                             + "telegraphed aim. Off: Gunners with rifles only use the butt-stroke.")
                     .define("gunner_rifle", true);
@@ -485,7 +497,7 @@ public final class ContrabandConfig {
                             + "blocks of their ship), chase boats with their own boats and fight boat to boat. Off: villagers "
                             + "are only targeted within 18 blocks, as before.")
                     .define("hunt_at_sea", true);   // W3
-            SHIP_ALARM = b.comment("When a Plunderer Captain sees a threat on his galleon he pipes all hands and rings the "
+            SHIP_ALARM = b.comment("When the Plunderlord learns of a threat on his galleon he pipes all hands and rings the "
                             + "ship's bell (or just pipes if he can't reach one). Every Plunderer aboard then knows where "
                             + "intruders are for 30 seconds, even through walls, and comes up on deck. Off: no alarm.")
                     .define("ship_alarm", true);   // W5
@@ -493,8 +505,135 @@ public final class ContrabandConfig {
                             + "Plunderer aboard glow for 10 seconds. At most once every 10 seconds per ship. Off: galleon "
                             + "bells behave like normal bells.")
                     .define("ship_bell_reveal", true);   // W5
+            BOAT_BOARDING = b.comment("Plunderers in boats or swimming near their galleon go up its boarding rope and back on "
+                            + "deck: when their target is on the galleon, when the ship's alarm sounds, or after idling in a boat. "
+                            + "Homeless plunderers idling in a boat with no galleon nearby sail ashore instead. Off: boat crews "
+                            + "stay in their boats, as before.")
+                    .define("boat_boarding", true);   // v3 boats
+            BOAT_IDLE_BOARD_SECONDS = b.comment("Seconds a plunderer that spawned in a galleon's boat idles in it before climbing "
+                            + "aboard. Crew who left the deck to chase come back after 5 seconds regardless. 0 = boat crews only "
+                            + "come aboard to fight or on the alarm.")
+                    .define("boat_idle_board_seconds", 60, 0, 600);   // v3 boats
+            LAUNCH_BOATS = b.comment("When a target stays in the water near a galleon instead of coming aboard, deck crew may jump "
+                            + "overboard and take a boat after it. The longer the target stays at sea, the more likely. Crew "
+                            + "manning cannons, Gunners and the Plunderlord never do. Needs use_boats and hunt_at_sea.")
+                    .define("launch_boats", true);   // v3 boats
+            ROPE_DIVE_ENABLED = b.comment("Deck crew may descend a boarding rope to chase a target at sea. Gunners, cannon "
+                            + "crews and the Plunderlord stay aboard. Needs use_boats and hunt_at_sea.")
+                    .define("rope_dive_enabled", true);
+            ROPE_DIVE_GRACE_TICKS = b.comment("Ticks a target must stay at sea before crew may descend a rope after it.")
+                    .define("rope_dive_grace_ticks", 100, 0, 12000);
+            ROPE_DIVE_RAMP_TICKS = b.comment("Ticks after the grace period for the rope descent chance to reach its maximum.")
+                    .define("rope_dive_ramp_ticks", 400, 1, 12000);
+            ROPE_DIVE_MAX_CHANCE = b.comment("Maximum chance per rope descent check, reached after the ramp. 0 = never, 1 = always.")
+                    .define("rope_dive_max_chance", 0.25, 0.0, 1.0);
+            MAX_BOAT_CHASERS = b.comment("Most deck crew per galleon that can be out chasing in boats at once. The galleon's own "
+                            + "boat crews do not count.")
+                    .define("max_boat_chasers", 2, 0, 8);   // v3 boats
+            BOAT_TARGET_LEAVE_CHANCE = b.comment("Share of deck crew that will ever jump ship (rope descent or overboard) after a "
+                            + "target riding a boat. Decided once per crewman and target. A free, loaded cannon is always "
+                            + "manned first. 0 = never, 1 = every crewman may.")
+                    .define("boat_target_leave_chance", 0.33, 0.0, 1.0);   // owner 2026-10-18
+            PlundererRifle.init(b);
             Galleon.init(b);   // C1 -- matches 3.9.9's functional.cannon.plunderer.galleon exactly
             PlundererCannons.init(b);   // A2c
+            b.pop();
+        }
+    }
+
+    /**
+     * Flintlock Rifle ammunition: damage, bullet speed and spread per nugget kind, plus the choke and powder-use chances.
+     * Iron and gold nuggets are their own kinds; every other nugget uses the copper values. Read when a shot is fired;
+     * isAmmo also runs on the client.
+     */
+    public static final class PlundererRifle {
+        @SuppressWarnings("unchecked")
+        public static final Supplier<Double>[] DAMAGE = new Supplier[RifleAmmo.values().length];
+        @SuppressWarnings("unchecked")
+        public static final Supplier<Double>[] SPEED = new Supplier[RifleAmmo.values().length];
+        @SuppressWarnings("unchecked")
+        public static final Supplier<Double>[] SPREAD = new Supplier[RifleAmmo.values().length];
+        public static Supplier<Double> CHOKE_CHANCE;
+        public static Supplier<Double> POWDER_USE_CHANCE;
+        public static Supplier<List<String>> CUSTOM_NUGGETS;
+
+        static void init(ConfigBuilder b) {
+            b.push("rifle");
+            CHOKE_CHANCE = b.comment("Chance that a loaded Flintlock Rifle chokes when fired: the shot does not go off, "
+                            + "the pan burns one charge from the powder meter, the ball is thrown out and the rifle must "
+                            + "be reloaded. Gunners choke at the same chance (they drop an iron nugget and reload). "
+                            + "0 = never, 1 = always.")
+                    .define("choke_chance", 0.10, 0.0, 1.0);
+            POWDER_USE_CHANCE = b.comment("Chance that a shot that goes off burns one charge from the Flintlock Rifle's "
+                            + "powder meter (one gunpowder fills 4 of 8 charges). A choke always burns one. Loading "
+                            + "needs at least one charge but does not spend it. 0 = shots never use powder, 1 = every "
+                            + "shot does.")
+                    .define("powder_use_chance", 0.5, 0.0, 1.0);
+            for (RifleAmmo ammo : RifleAmmo.values()) {
+                int i = ammo.ordinal();
+                b.push(ammo.id);
+                DAMAGE[i] = b.comment("Damage of a " + ammo.id + " shot, in half hearts."
+                                + (ammo == RifleAmmo.COPPER ? " Also used by every nugget that is not iron or gold." : ""))
+                        .define("damage", ammo.defaultDamage, 0.0, 1000.0);
+                SPEED[i] = b.comment("Ball speed in blocks per tick. 0 = instant. Above 0 the shot is still a hitscan "
+                                + "along the line fixed at the trigger, but lands distance / speed ticks later, so a "
+                                + "target that moves off the line in that time is missed.")
+                        .define("bullet_speed", ammo.defaultSpeed, 0.0, 100.0);
+                SPREAD[i] = b.comment("Half-angle in degrees of the random cone the shot is fired inside. 0 = perfectly "
+                                + "accurate; 2.5 is about 1.7 blocks off at 40 blocks.")
+                        .define("spread_degrees", ammo.defaultSpread, 0.0, 45.0);
+                b.pop();
+            }
+            CUSTOM_NUGGETS = b.comment("Per-nugget shot stats, checked before the copper/iron/gold sections. Each entry is "
+                            + "\"item_id;damage;speed;spread\" or \"#item_tag;damage;speed;spread\": damage in half "
+                            + "hearts, speed in blocks per tick (0 = instant; above 0 the hit lands distance / speed ticks "
+                            + "later), spread as the cone half-angle in degrees. The first matching entry wins, so list items "
+                            + "before tags. Entries for mods that are not installed are ignored. Any item listed here can be "
+                            + "loaded even if it is not tagged #forge:nuggets. Iron and gold nuggets not listed here use the "
+                            + "iron and gold sections; every other nugget uses the copper section.")
+                    .define("custom_nuggets", List.of(
+                            "minecraft:copper_nugget;5;4;0",
+                            "remnantstars:nugget_starsteel;10;0;0",
+                            "tconstruct:manyullyn_nugget;10;0;0",
+                            "tconstruct:netherite_nugget;10;0;0",
+                            "tconstruct:hepatizon_nugget;9;0;0",
+                            "tconstruct:soulsteel_nugget;9;0;0",
+                            "tconstruct:queens_slime_nugget;9;0;1",
+                            "tconstruct:cobalt_nugget;8;0;0",
+                            "tconstruct:steel_nugget;8;0;0",
+                            "tconstruct:knightmetal_nugget;8;0;0",
+                            "tconstruct:knightslime_nugget;8;0;0.5",
+                            "aether_redux:veridium_nugget;8;0;0",
+                            "seadwellers:depth_nugget;7;0;0",
+                            "deep_aether:skyjade_nugget;7;0;1.5",
+                            "tconstruct:cinderslime_nugget;7;0;1",
+                            "tconstruct:slimesteel_nugget;7;0;0.5",
+                            "tconstruct:rose_gold_nugget;7;0;2",
+                            "tconstruct:pig_iron_nugget;7;3;0",
+                            "the_sift:siftite_nugget;6;0;1",
+                            "tconstruct:amethyst_bronze_nugget;6;0;0",
+                            "tconstruct:debris_nugget;6;3;0",
+                            "aether_redux:sentrite_chunk;5;3;0",
+                            "#forge:nuggets/netherite;10;0;0",
+                            "#forge:nuggets/platinum;9;0;2.5",
+                            "#forge:nuggets/titanium;9;0;0",
+                            "#forge:nuggets/tungsten;9;0;0",
+                            "#forge:nuggets/uranium;9;0;0",
+                            "#forge:nuggets/cobalt;8;0;0",
+                            "#forge:nuggets/osmium;8;0;0",
+                            "#forge:nuggets/steel;8;0;0",
+                            "#forge:nuggets/electrum;7;0;2",
+                            "#forge:nuggets/invar;7;0;0",
+                            "#forge:nuggets/nickel;7;0;0",
+                            "#forge:nuggets/rose_gold;7;0;2",
+                            "#forge:nuggets/silver;7;0;2",
+                            "#forge:nuggets/brass;6;0;0",
+                            "#forge:nuggets/bronze;6;0;0",
+                            "#forge:nuggets/constantan;6;0;0",
+                            "#forge:nuggets/lead;6;3;0",
+                            "#forge:nuggets/tin;5;4;0",
+                            "#forge:nuggets/zinc;5;4;0",
+                            "#forge:nuggets/aluminum;4;5;0"), RifleAmmo::isValidEntry);
             b.pop();
         }
     }
@@ -503,6 +642,9 @@ public final class ContrabandConfig {
     public static final class PlundererParrots {
         public static Supplier<Boolean> ENABLED;
         public static Supplier<Double> SPAWN_CHANCE;
+        public static Supplier<Integer> MAX_PER_GALLEON;
+        public static Supplier<Boolean> AVENGE_OWNER;
+        public static Supplier<Double> AVENGE_DAMAGE;
 
         static void init(ConfigBuilder b) {
             b.push("parrots");
@@ -511,8 +653,20 @@ public final class ContrabandConfig {
                             + "Off: no new shoulder parrots or parrot goals; parrots already on a shoulder still drop "
                             + "off normally")
                     .define("enabled", true);
-            SPAWN_CHANCE = b.comment("Chance for a newly spawned Plunderer to carry a parrot")
+            SPAWN_CHANCE = b.comment("Chance for a newly spawned Plunderer to carry a parrot. Galleon crews are then "
+                            + "capped by max_per_galleon.")
                     .define("spawn_chance", 0.2, 0.0, 1.0);
+            MAX_PER_GALLEON = b.comment("Most Plunderer parrots one galleon keeps, counting the Plunderlord's. Extra "
+                            + "shoulder parrots are removed while no player is within 32 blocks; the Plunderlord's "
+                            + "parrot is kept first. 0 = galleon crews carry no parrots.")
+                    .define("max_per_galleon", 3, 0, 16);
+            AVENGE_OWNER = b.comment("A Plunderer's parrot turns on whoever killed the Plunderer it first sat on and "
+                            + "pecks them for up to 60 seconds, until they get away or it is tamed. Player-tamed "
+                            + "parrots never do this. Off: parrots just fly off.")
+                    .define("avenge_owner", true);
+            AVENGE_DAMAGE = b.comment("Damage of one avenging parrot peck, in half hearts (about one peck every 2 "
+                            + "seconds).")
+                    .define("avenge_damage", 1.0, 0.0, 6.0);
             b.pop();
         }
     }
@@ -556,9 +710,10 @@ public final class ContrabandConfig {
         static void init(ConfigBuilder b) {
             b.push("plunderer_cannons");
             b.comment("Plunderers walk to nearby loaded Supplementaries cannons and fire them at players more than 16 blocks "
-                    + "away. They only fire ammunition listed in cannon_fire.mob_ammo. Experimental, off by default. "
+                    + "away. They only fire ammunition listed in cannon_fire.mob_ammo, and restock empty cannons from "
+                    + "cannonball piles. On by default (owner ruling 2026-10-17). "
                     + "Also needs plunderer.enabled and Supplementaries' cannon feature.");
-            ENABLED = feature(b, false);   // card: default off until the four gates pass
+            ENABLED = feature(b, true);   // owner ruling 2026-10-17: ship cannons are operated by default
             b.pop();
         }
     }

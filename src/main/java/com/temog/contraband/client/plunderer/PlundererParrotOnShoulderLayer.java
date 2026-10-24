@@ -38,6 +38,7 @@ public class PlundererParrotOnShoulderLayer<T extends PlundererEntity, A extends
 
     private void renderShoulder(PoseStack pose, MultiBufferSource buffer, int light, T entity, float limbSwing,
                                 float limbSwingAmount, float netHeadYaw, float headPitch, boolean left) {
+        if (entity.isInvisible()) return;   // invisible Plunderlord/decoy: no floating parrot
         CompoundTag tag = left ? entity.getShoulderEntityLeft() : entity.getShoulderEntityRight();
         EntityType.byString(tag.getString("id")).filter(t -> t == EntityType.PARROT).ifPresent(t -> {
             pose.pushPose();

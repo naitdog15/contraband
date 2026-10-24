@@ -1,6 +1,7 @@
 // Ported from Supplementaries 3.9.9 common/entities/goals/PlundererAICommon.java (Supplementaries Team License 1.5; redistribution permitted by the owner, see README credits).
 package com.temog.contraband.content.plunderer.goal;
 
+import com.temog.contraband.content.galleon.GalleonShips;
 import com.temog.contraband.content.plunderer.PlundererEntity;
 import com.temog.contraband.core.cannon.BlockCannonAdapter;
 import com.temog.contraband.core.cannon.CannonFireService;
@@ -12,8 +13,10 @@ import com.temog.contraband.core.cannon.ballistics.ShootingMode;
 import net.mehvahdjukaar.moonlight.api.util.math.MthUtils;
 import net.mehvahdjukaar.supplementaries.common.block.fire_behaviors.IBallisticBehavior;
 import net.mehvahdjukaar.supplementaries.reg.ModEntities;
+import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EntityDimensions;
@@ -21,11 +24,16 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.raid.Raider;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.level.levelgen.structure.StructureStart;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
+import org.jetbrains.annotations.Nullable;
+
+import java.util.HashMap;
 import java.util.Map;
 import java.util.WeakHashMap;
 
@@ -47,6 +55,12 @@ public final class MountedCannonAi {
     private static final double AIM_HEIGHT = 0.6D;               // aimAndShoot aims this far above the target's feet
     private static final float WATER_INERTIA = 0.6F;             // ImprovedProjectileEntity.getWaterInertia (CannonBallEntity keeps it)
     private static final Map<Level, Long2LongOpenHashMap> REJECTED_FIRE_LINES = new WeakHashMap<>();
+    private static final Map<CannonMount.Id, Long> REJECTED_MOUNT_FIRE_LINES = new HashMap<>();   // v3 boats: cannon boats, keyed by mount id
+    private static final int GALLEON_MARGIN = 2;      // v3 boats: blocks of water/air around a galleon's box that no cannon fires into
+    private static final int TARGET_SHIP_TTL = 20;    // v3 boats: ticks a "is this target on some galleon" answer is reused
+    private static final Map<Level, Int2ObjectOpenHashMap<CachedShip>> TARGET_SHIP_CACHE = new WeakHashMap<>();
+
+    private record CachedShip(long until, long posKey, boolean onShip) {}
 
     public static boolean aimAndShoot(
             CannonMount cannon,
@@ -107,6 +121,11 @@ public final class MountedCannonAi {
 
         float wantedYaw = solution.yaw() * Mth.RAD_TO_DEG;
         float wantedPitch = solution.trajectory().pitch() * Mth.RAD_TO_DEG;
+        // Owner report 2026-10-18: a ship cannon swung across the deck to the target on the far side, so both guns
+        // pointed the same way. A ship cannon only ever shoots outboard; checked before setAim so it is never turned.
+        if (cannon instanceof BlockCannonAdapter && shooter instanceof PlundererEntity p && isInboardShot(p, cannon, wantedYaw)) {
+            return false;
+        }
         cannon.setAim(wantedYaw, wantedPitch);
 
         if (!canShoot || cannon.isOnCooldown()) return false;
@@ -122,8 +141,15 @@ public final class MountedCannonAi {
                 cannon.aimYaw() * Mth.DEG_TO_RAD
         );
         if (hitLocation.distanceTo(targetLocation) < 0.1D) {
-            // Block cannons only: never fire a shot whose real path clips a block (own hull/rail/mast) short of the target.
-            if (cannon instanceof BlockCannonAdapter && !lineOfFireClearCached(cannon, target, targetLocation)) return false;
+            // Never fire a shot whose real path clips a block (own hull/rail/mast) short of the target. Block cannons always;
+            // cannon boats only for a Plunderer gunner (v3 boats lane: the hull-holing boat shot), Pillager boats (A3b) unchanged.
+            if (cannon instanceof BlockCannonAdapter) {
+                if (!lineOfFireClearCached(cannon, target, targetLocation)) return false;
+            } else if (shooter instanceof PlundererEntity && !mountLineOfFireClearCached(cannon, target, targetLocation)) {
+                return false;
+            }
+            // v3 boats lane: no Plunderer cannon shot lands in or on a galleon.
+            if (shooter instanceof PlundererEntity p && isGalleonUnsafeTarget(p, target, targetLocation)) return false;
             // Q-RS: canBeFiredBy()/fire() permit a fuel-ignoring shooter to ignite on projectile alone (no real
             // fuel required yet); a no-op distinction for every other shooter (Pillagers A3b, players), who still
             // need real fuel up front as before.
@@ -205,6 +231,70 @@ public final class MountedCannonAi {
         if (rejected.size() > 128) rejected.long2LongEntrySet().removeIf(e -> e.getLongValue() <= now);
         rejected.put(key, now + LINE_OF_FIRE_RECHECK);
         return false;
+    }
+
+    /**
+     * Same rejection memory for a non-block mount (a cannon boat), keyed by the mount's own id: a moving boat churns the
+     * pivot-block key the block version uses. Plunderer gunners only; server thread only.
+     */
+    private static boolean mountLineOfFireClearCached(CannonMount cannon, LivingEntity target, Vec3 aimPoint) {
+        long now = cannon.level().getGameTime();
+        CannonMount.Id id = cannon.mountId();
+        Long until = REJECTED_MOUNT_FIRE_LINES.get(id);
+        if (until != null && until > now) return false;
+        if (isLineOfFireClear(cannon, target, aimPoint)) return true;
+        if (REJECTED_MOUNT_FIRE_LINES.size() > 128) REJECTED_MOUNT_FIRE_LINES.values().removeIf(t -> t <= now);
+        REJECTED_MOUNT_FIRE_LINES.put(id, now + LINE_OF_FIRE_RECHECK);
+        return false;
+    }
+
+    /**
+     * True when a cannon inside the shooter's ship would fire toward the ship's centreline side instead of out to sea:
+     * the beam axis is the shorter horizontal axis of the ship box, and the shot must leave on the cannon's own side of
+     * it. False for a cannon outside any ship (player-placed, ashore). {@code yawDeg} is the entity-convention aim yaw
+     * (0 = +z), as {@link CannonMount#aimYaw()}.
+     */
+    static boolean isInboardShot(PlundererEntity shooter, CannonMount cannon, float yawDeg) {
+        BoundingBox box = shooter.getShipBox();
+        if (box == null) return false;
+        Vec3 pivot = cannon.pivotPosition();
+        if (!box.isInside(BlockPos.containing(pivot))) return false;
+        double rad = yawDeg * Mth.DEG_TO_RAD;
+        boolean beamIsX = box.getXSpan() < box.getZSpan();
+        double side = beamIsX ? pivot.x - (box.minX() + box.maxX() + 1) * 0.5D : pivot.z - (box.minZ() + box.maxZ() + 1) * 0.5D;
+        double out = beamIsX ? -Math.sin(rad) : Math.cos(rad);
+        return side * out <= 0.0D;
+    }
+
+    /**
+     * v3 boats lane (owner: a cannon boat holed its own galleon): true when the target, or the lead-shifted aim point, is
+     * inside a galleon's box (2-block margin). The box includes the water margin around the hull, so a target in a boat
+     * alongside counts too. The shooter's current and home ship are checked first (cached boxes); any other galleon
+     * through a short per-target cache. {@code aimPoint} may be null (the goals' canUse pre-check has none yet).
+     */
+    public static boolean isGalleonUnsafeTarget(PlundererEntity shooter, LivingEntity target, @Nullable Vec3 aimPoint) {
+        if (!(shooter.level() instanceof ServerLevel sl)) return false;
+        BlockPos targetPos = target.blockPosition();
+        BlockPos aimPos = aimPoint != null ? BlockPos.containing(aimPoint) : null;
+        BoundingBox own = shooter.getShipBox();
+        if (own != null && inflatedContains(own, targetPos, aimPos)) return true;
+        StructureStart home = shooter.getHomeShip();
+        if (home != null && inflatedContains(home.getBoundingBox(), targetPos, aimPos)) return true;
+
+        long now = sl.getGameTime();
+        long posKey = targetPos.asLong();
+        Int2ObjectOpenHashMap<CachedShip> perLevel = TARGET_SHIP_CACHE.computeIfAbsent(sl, l -> new Int2ObjectOpenHashMap<>());
+        CachedShip cached = perLevel.get(target.getId());
+        if (cached != null && cached.until() > now && cached.posKey() == posKey) return cached.onShip();
+        boolean onShip = GalleonShips.shipAt(sl, targetPos) != null;
+        if (perLevel.size() > 128) perLevel.values().removeIf(c -> c.until() <= now);
+        perLevel.put(target.getId(), new CachedShip(now + TARGET_SHIP_TTL, posKey, onShip));
+        return onShip;
+    }
+
+    private static boolean inflatedContains(BoundingBox box, BlockPos targetPos, @Nullable BlockPos aimPos) {
+        BoundingBox big = box.inflatedBy(GALLEON_MARGIN);
+        return big.isInside(targetPos) || (aimPos != null && big.isInside(aimPos));
     }
 
     /** Q-RS: a fuel-ignoring shooter (Plunderer) only needs a usable projectile; fuel is ignored entirely. */

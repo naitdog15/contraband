@@ -1,0 +1,9 @@
+{
+  "type": "contraband:cutlass_blasting",
+  "conditions": [ { "type": "contraband:flag", "flag": "plunderer" } ],
+  "category": "misc",
+  "ingredient": { "item": "contraband:plunderer_cutlass" },
+  "result": "minecraft:iron_nugget",
+  "experience": 0.1,
+  "cookingtime": 100
+}

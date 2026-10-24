@@ -38,6 +38,7 @@ public class BoatPursuitGoal extends Goal {
     /** Whether this goal could pursue the target (everything but the throttle and give-up cooldown); MeleeAttackGoalWhenInRange yields only then. */
     public static boolean canPursue(PlundererEntity mob, LivingEntity target) {
         if (!ContrabandConfig.Plunderer.HUNT_AT_SEA.get() || !ContrabandConfig.Plunderer.USE_BOATS.get()) return false;
+        if (!mob.usesCrewBoatAi()) return false;   // v3 boats: the Plunderlord is not boat crew
         if (!(mob.getControlledVehicle() instanceof Boat) || !(mob.getNavigation() instanceof BoatPathNavigation)) return false;
         if (mob.level().getGameTime() < mob.getSeaPursuitGiveUpUntil()) return false;   // gave up: melee takes over (it no longer yields)
         return target != null && target.isAlive() && PlundererAICommon.isAtSea(target)

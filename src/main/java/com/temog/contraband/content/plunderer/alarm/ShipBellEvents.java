@@ -41,6 +41,6 @@ public final class ShipBellEvents {
         long now = level.getGameTime();
         if (now - info.lastPlayerAlarmTick < ShipAlarm.PLAYER_RING_COOLDOWN) return;
         info.lastPlayerAlarmTick = now;
-        ShipAlarm.raise(level, pos, ShipAlarm.bellDeckY(level, state, pos), ringer, true);
+        ShipAlarm.raise(level, pos, ShipAlarm.bellDeckY(level, state, pos), ringer, true, true);
     }
 }

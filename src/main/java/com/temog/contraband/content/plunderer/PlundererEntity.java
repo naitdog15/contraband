@@ -8,6 +8,8 @@ import com.temog.contraband.content.plunderer.control.BoatNodeEvaluator;
 import com.temog.contraband.content.plunderer.control.BoatPathNavigation;
 import com.temog.contraband.content.plunderer.control.LookControlWithSpyglass;
 import com.temog.contraband.content.plunderer.goal.AbandonShipGoal;
+import com.temog.contraband.content.plunderer.goal.PlundererZones;
+import com.temog.contraband.content.plunderer.goal.PlundererZones.PlundererZone;
 import com.temog.contraband.content.plunderer.goal.AlarmIntruderTargetGoal;
 import com.temog.contraband.content.plunderer.goal.CaptainRingBellGoal;
 import com.temog.contraband.content.plunderer.goal.RallyToDeckGoal;
@@ -16,23 +18,36 @@ import com.temog.contraband.content.plunderer.goal.BoatPursuitGoal;
 import com.temog.contraband.content.plunderer.goal.BoatRestockGoal;
 import com.temog.contraband.content.plunderer.goal.BoatSpotterGoal;
 import com.temog.contraband.content.plunderer.goal.CaptainCrew;
-import com.temog.contraband.content.plunderer.goal.CaptainCrewCallGoal;
+import com.temog.contraband.content.plunderer.goal.CaptainDecoyGoal;
+import com.temog.contraband.content.plunderer.goal.CaptainFlankGoal;
 import com.temog.contraband.content.plunderer.goal.CaptainFlurryGoal;
+import com.temog.contraband.content.plunderer.goal.CaptainFx;
+import com.temog.contraband.content.plunderer.goal.CaptainHideGoal;
+import com.temog.contraband.content.plunderer.goal.CaptainLureGoal;
+import com.temog.contraband.content.plunderer.goal.CaptainMind;
+import com.temog.contraband.content.plunderer.goal.CaptainMirageGoal;
+import com.temog.contraband.content.plunderer.goal.CaptainQuartersGoal;
+import com.temog.contraband.content.plunderer.goal.CaptainShipLedger;
 import com.temog.contraband.content.plunderer.goal.CaptainShadowStepGoal;
+import com.temog.contraband.content.plunderer.goal.CaptainWaterEscapeGoal;
 import com.temog.contraband.content.plunderer.goal.CombatRangePolicy;
 import com.temog.contraband.content.plunderer.goal.GunnerRifleGoal;
 import com.temog.contraband.content.plunderer.goal.HomeAwareRandomStrollGoal;
 import com.temog.contraband.content.plunderer.goal.IAmTheCaptainGoal;
+import com.temog.contraband.content.plunderer.goal.LaunchBoatGoal;
 import com.temog.contraband.content.plunderer.goal.MeleeAttackGoalWhenInRange;
 import com.temog.contraband.content.plunderer.goal.PlundererAICommon;
 import com.temog.contraband.content.plunderer.goal.PlundererNearestAttackableTargetGoal;
 
 import com.temog.contraband.content.plunderer.goal.RestockCannonGoal;
 import com.temog.contraband.content.plunderer.goal.ReturnToShipGoal;
+import com.temog.contraband.content.plunderer.goal.RopeBoardingGoal;
+import com.temog.contraband.content.plunderer.goal.RopeDiveGoal;
 import com.temog.contraband.content.plunderer.goal.SeaTargetGoal;
 import com.temog.contraband.content.plunderer.goal.SeatedMeleeGoal;
 import com.temog.contraband.content.plunderer.goal.ShipRouteGoal;
 import com.temog.contraband.content.plunderer.goal.SummonBoatGoal;
+import com.temog.contraband.content.plunderer.goal.SwimChaseGoal;
 import com.temog.contraband.content.plunderer.goal.UseCannonBlockGoal;
 import com.temog.contraband.content.plunderer.goal.UseCannonBoatGoal;
 import com.temog.contraband.content.plunderer.nav.ShipPathNavigation;
@@ -47,6 +62,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerBossEvent;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.BossEvent;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -163,16 +179,24 @@ public class PlundererEntity extends AbstractIllager implements InventoryCarrier
 
     // ---- B1: reserve boat (per-Plunderer, persisted; LEAD-PLAN-reserve-boat.md, owner ruling Q-BOAT) ----
     // "Rolled" is represented by reserveBoatWood != null (set once, at finalizeSpawn or lazily on first tick for a
-    // save from before this feature existed); reserveBoatUsed then latches permanently once SummonBoatGoal spends it.
+    // save from before this feature existed); the allocation is spent only when its placed boat is lost.
     @Nullable
     private Boat.Type reserveBoatWood;
     private boolean reserveBoatCannon;
-    private boolean reserveBoatUsed;
+    public enum ReserveBoatState { UNPLACED, PLACED, STOWED, SPENT }
+    private ReserveBoatState reserveBoatState = ReserveBoatState.UNPLACED;
+    @Nullable private UUID ownedBoat;
+    @Nullable private UUID resumeBoat;
+
     // B2: consecutive real server ticks stranded in water (SummonBoatGoal's >=60-tick gate). Tracked here, in
     // customServerAiStep, rather than inside SummonBoatGoal#canUse - same reasoning as boatRestockQuietSince above
     // (Astra r3 C4): a higher-priority MOVE/LOOK goal (combat) can block canUse() from ever running while this mob
     // is stuck in water, so a counter advanced only inside canUse() would freeze mid-combat instead of counting.
     private int inWaterTicks;
+
+    // Zone state is observed once per server tick; transient, not synced or saved.
+    private PlundererZone zone = PlundererZone.LAND;
+    private boolean zoneInitialized;
 
     // ---- SB1: player-boat escape valve (LEAD-PLAN-shared-boat.md, owner ruling Q-SB). Same anti-under-observation
     // reasoning as inWaterTicks/boatRestockQuietSince above: AbandonShipGoal's own canUse() never runs this
@@ -211,6 +235,16 @@ public class PlundererEntity extends AbstractIllager implements InventoryCarrier
     private int crewLifeTicks;          // persisted, CrewLife
     private int crewOwnerMissingTicks;
 
+    // ---- Plunderlord v2: coward phase, Mirage, decoys (transient, server only; a decoy is never saved) ----
+    private boolean hiding;
+    private int noTargetTicks;
+    private long mirageReadyAt;
+    @Nullable
+    private UUID decoyOwner;
+    private int decoyLife;
+    private int decoyOwnerMissingTicks;
+    private boolean discardOnLoad;
+
     public PlundererEntity(EntityType<? extends PlundererEntity> type, Level level) {
         super(type, level);
         this.boatController = new BoatMoveController(this);
@@ -246,8 +280,25 @@ public class PlundererEntity extends AbstractIllager implements InventoryCarrier
         this.goalSelector.addGoal(1, new UseCannonBoatGoal(this, () -> ContrabandConfig.Plunderer.USE_CANNON_BOATS.get()
                 && ContrabandConfig.CannonBoat.ENABLED.get()
                 && net.mehvahdjukaar.supplementaries.configs.CommonConfigs.Functional.CANNON_ENABLED.get())); // A2d, max 15 s
-        this.targetSelector.addGoal(1, new HurtByTargetGoal(this, Raider.class).setAlertOthers());
+        this.targetSelector.addGoal(1, new HurtByTargetGoal(this, Raider.class) {
+            // a retaliation target at sea survives broken sight and the land follow range (sea chase), like the sight goal
+            @Override
+            public boolean canContinueToUse() {
+                this.unseenMemoryTicks = PlundererNearestAttackableTargetGoal.isSeaChase(PlundererEntity.this)
+                        ? PlundererNearestAttackableTargetGoal.SEA_CHASE_UNSEEN_MEMORY : 60;
+                return super.canContinueToUse();
+            }
+
+            @Override
+            protected double getFollowDistance() {
+                return PlundererNearestAttackableTargetGoal.isSeaChase(PlundererEntity.this)
+                        ? Math.max(super.getFollowDistance(), PlundererAICommon.SEA_HUNT_LEASH_KEEP) : super.getFollowDistance();
+            }
+        }.setAlertOthers());
         this.goalSelector.addGoal(2, new Raider.HoldGroundAttackGoal(this, 10.0F));
+        // v3 boats: boated or swimming crew climb the galleon's boarding rope (target aboard, alarm, or idle). Before Board/Summon boat.
+        this.goalSelector.addGoal(1, new RopeBoardingGoal(this, true));    // urgent: SEAS + alarm struck / own sight of target aboard
+        this.goalSelector.addGoal(2, new RopeBoardingGoal(this, false));   // ordinary, original pre-Stage-4 priority and timing
         this.goalSelector.addGoal(2, new BoardBoatGoal(this, 1, 200, false, useBoats));
         // B2 (LEAD-PLAN-reserve-boat.md): same priority band as BoardBoatGoal - its own canUse() already requires
         // no boardable boat within BoardBoatGoal's own finder radius, so which of the two the GoalSelector happens
@@ -256,6 +307,9 @@ public class PlundererEntity extends AbstractIllager implements InventoryCarrier
         // W5: the Captain raises the ship alarm before he fights (preempts his abilities and melee at 3/4). Priority 1, not 2:
         // equal priorities never interrupt, so at 2 it could not take MOVE from Board/Summon boat or HoldGround (Sol review).
         this.goalSelector.addGoal(1, new CaptainRingBellGoal(this));
+        // Plunderlord coward phase after the alarm. Priority 1 preempts HoldGround/boat goals (2), abilities (3) and melee (4).
+        // It is registered after the bell, which runs first.
+        this.goalSelector.addGoal(1, new CaptainHideGoal(this));
         // W5: alarmed crew know where intruders are even through walls; before the sight-based goal (same priority).
         this.targetSelector.addGoal(2, new AlarmIntruderTargetGoal(this));
         this.targetSelector.addGoal(2, new PlundererNearestAttackableTargetGoal<>(this, Player.class, true));
@@ -268,6 +322,13 @@ public class PlundererEntity extends AbstractIllager implements InventoryCarrier
         // the cannon so it wins a simultaneous start; equal priority, so it never preempts the cannon/Captain goals.
         this.goalSelector.addGoal(3, new ShipRouteGoal(this));
         this.goalSelector.addGoal(3, new UseCannonBlockGoal(this, 1.0, 20));   // A2c (H/.../PlundererEntity.java:121)
+        // v3 boats: deck crew hop over a rail gap to chase a target that lingers at sea (chance based, capped per ship).
+        RopeDiveGoal ropeDive = new RopeDiveGoal(this);
+        this.goalSelector.addGoal(3, ropeDive);
+        this.goalSelector.addGoal(3, new LaunchBoatGoal(this) {
+            @Override
+            protected boolean prefersRope() { return ropeDive.prefersRope(); }
+        });
         // SB3 (LEAD-PLAN-shared-boat.md): priority just above MeleeAttackGoalWhenInRange, so it takes over whenever
         // the live target is a co-passenger of the same boat (that goal's own new isCoPassenger check keeps it from
         // ever starting against one in the first place, but this also lets SeatedMeleeGoal interrupt it if needed).
@@ -275,9 +336,10 @@ public class PlundererEntity extends AbstractIllager implements InventoryCarrier
         // canUse() - see SeatedMeleeGoal's class doc for why that was unsafe with GoalSelector's flag-conflict check.
         this.goalSelector.addGoal(3, SeatedMeleeGoal.driver(this));
         this.goalSelector.addGoal(3, SeatedMeleeGoal.passenger(this));
-        // Captain mini-boss abilities (registration order decides among equal priorities: crew, step, flurry). Every
-        // one gates on getVariant() == CAPTAIN inside canUse, so other variants never run them.
-        this.goalSelector.addGoal(3, new CaptainCrewCallGoal(this));
+        // Captain mini-boss abilities (registration order decides among equal priorities: mirage, step, flurry). Every
+        // one gates on getVariant() == CAPTAIN inside canUse, so other variants never run them. The crew summon was
+        // removed in plunderer v2 (owner ruling); its goal and spawn helpers are deleted.
+        this.goalSelector.addGoal(3, new CaptainMirageGoal(this));
         this.goalSelector.addGoal(3, new CaptainShadowStepGoal(this));
         this.goalSelector.addGoal(3, new CaptainFlurryGoal(this));
         // Gunner rifle (fixed-role pair like SeatedMeleeGoal); gates on GUNNER + rifle in hand inside canUse.
@@ -285,8 +347,23 @@ public class PlundererEntity extends AbstractIllager implements InventoryCarrier
         this.goalSelector.addGoal(3, GunnerRifleGoal.seated(this));
         // W3: boat driver chases a target at sea; registered before melee (same priority), which yields to it.
         this.goalSelector.addGoal(4, new BoatPursuitGoal(this));
-        this.goalSelector.addGoal(4, new MeleeAttackGoalWhenInRange(this, 1.0, false));
+        // Plunderlord only, the Chocolate Quest backstab approach. Registered before the generic melee so it wins a simultaneous start.
+        this.goalSelector.addGoal(4, new CaptainFlankGoal(this));
+        // Equal priorities never interrupt, so a melee that started first (after Hide or an ability) would lock the flank out
+        // for the whole fight: the generic melee yields while the Plunderlord's flank is eligible (it stays his off-leash fallback).
+        this.goalSelector.addGoal(4, new MeleeAttackGoalWhenInRange(this, 1.0, false) {
+            @Override
+            public boolean canUse() {
+                return !CaptainFlankGoal.eligibleFor(PlundererEntity.this) && !PlundererEntity.this.isCaptainHoldingBack() && super.canUse();
+            }
+
+            @Override
+            public boolean canContinueToUse() {
+                return !CaptainFlankGoal.eligibleFor(PlundererEntity.this) && !PlundererEntity.this.isCaptainHoldingBack() && super.canContinueToUse();
+            }
+        });
         // SB2: no MOVE/LOOK flags, so its priority band doesn't matter for flag contention - grouped with melee.
+        this.goalSelector.addGoal(4, new SwimChaseGoal(this));   // swimmer, no boat: close on a sea target beyond melee reach
         this.goalSelector.addGoal(4, new BoatSpotterGoal(this));
         // W2: no flags. Wooden doors only (ShipPathNavigation enables door opening while ship_pathing is on); its
         // canUse already returns false while the BoatPathNavigation is active.
@@ -317,17 +394,32 @@ public class PlundererEntity extends AbstractIllager implements InventoryCarrier
     // A2ab: replaces upstream navigation/moveControl swap done in customServerAiStep
     @Override
     protected void customServerAiStep() {
+        // Perf: re-classify every 5 ticks, staggered by entity id (classify may hit the structure lookup). First tick always computes.
+        if (!this.zoneInitialized || (this.tickCount + this.getId()) % 5 == 0) {
+            this.zone = PlundererZones.classify(this, this.zone);
+            this.zoneInitialized = true;
+        }
+        // a decoy runs none of the crew, boat, captain or ledger logic
+        if (this.isDecoy()) { this.tickDecoy(); super.customServerAiStep(); return; }
+        updateOwnedBoatTracking();
         updateBoatControls();
         updateBoatRestockQuietTracking();
         rollReserveBoat(this.random);   // B1: lazy roll for a save from before this feature existed (a no-op once rolled)
         updateInWaterTracking();        // B2: SummonBoatGoal's in-water tick counter
         updatePlayerBoatEscapeTracking();   // SB1: AbandonShipGoal's player-boat escape-valve counter
+        updateBoatIdleTracking();       // v3 boats: RopeBoardingGoal's idle trigger
+        updateSeaChaseTracking();       // v3 boats: LaunchBoatGoal's "how long has the target been at sea" timer
+        updateTargetSightTracking();    // sea chase: how long since the target was last seen
+        // owner 2026-10-18: cannon-first reload hold. Tracked here: the dive/launch goals skip shouldManCannonFirst while he mans a gun.
+        if (this.usesCrewBoatAi() && this.isManningCannon()) this.lastMannedCannonAt = this.level().getGameTime();
         super.customServerAiStep();
         // Stuck-cast failsafe: a cast pose can never outlive castTicksLeft even if its goal is interrupted oddly.
         int action = this.getAction();
         if (action >= ACTION_CAST_STEP && action <= ACTION_CAST_CREW && --this.castTicksLeft <= 0) this.setAction(ACTION_NONE);
         if (this.getVariant() == PlundererVariant.CAPTAIN) this.tickCaptain();
         if (this.crewOwner != null) this.tickCrew();
+        // one Plunderlord per galleon, also retrofits old ships
+        if ((this.tickCount + this.getId()) % 100 == 0 && this.level() instanceof ServerLevel sl) CaptainShipLedger.check(sl, this);
     }
 
     // ---- Captain mini-boss: phase change, boss bar, smoke trail ----
@@ -335,9 +427,15 @@ public class PlundererEntity extends AbstractIllager implements InventoryCarrier
     private void tickCaptain() {
         boolean miniboss = ContrabandConfig.Plunderer.CAPTAIN_MINIBOSS.get();
         if (miniboss && this.isAlive() && !this.enrageDone && this.getHealth() <= this.getMaxHealth() * 0.5F) this.enrage();
-        // Phase 2 blink leaves a 40 tick invisibility: keep him readable with a smoke trail while it lasts.
-        if (this.tickCount % 2 == 0 && this.hasEffect(MobEffects.INVISIBILITY) && this.level() instanceof ServerLevel sl)
-            sl.sendParticles(ParticleTypes.SMOKE, this.getX(), this.getY() + 1.0, this.getZ(), 3, 0.3, 0.5, 0.3, 0.01);
+        this.noTargetTicks = this.getTarget() == null ? this.noTargetTicks + 1 : 0;
+        if (this.level() instanceof ServerLevel sl) CaptainMind.tick(sl, this);
+        // Target goals flicker (mustSee drops an unseen target, the alarm goal re-acquires it), so only a long, alarm-free gap counts.
+        boolean quiet = this.noTargetTicks > 0 && !this.isAlarmed() && !this.isHiding();
+        if (quiet && this.noTargetTicks >= 200 && this.captainEngaged) this.disengageCaptain();   // encounter over: back to the quarters
+        // CQ EntityPirateBoss:103-109: losing the target ends the Mirage invisibility.
+        if (quiet && this.noTargetTicks >= 40 && this.isMirageInvisible()) this.removeEffect(MobEffects.INVISIBILITY);
+        // The old smoke trail gave the hidden or mirage-invisible Plunderlord away; a sparse, once-per-episode tell replaces it (Astra lord-vfx E4).
+        if (this.isMirageInvisible() && this.level() instanceof ServerLevel sl) CaptainFx.invisibleTell(sl, this);
         this.updateBossBar(miniboss);
     }
 
@@ -346,7 +444,6 @@ public class PlundererEntity extends AbstractIllager implements InventoryCarrier
         this.entityData.set(DATA_ENRAGED, true);
         AttributeInstance speed = this.getAttribute(Attributes.MOVEMENT_SPEED);
         if (speed != null) speed.setBaseValue(speed.getBaseValue() + 0.04);   // one-shot: enrageDone is persisted
-        this.crewCallForced = true;
         if (this.bossEvent != null) this.bossEvent.setColor(BossEvent.BossBarColor.RED);
         if (this.level() instanceof ServerLevel sl) {
             sl.playSound(null, this.getX(), this.getY(), this.getZ(), SoundEvents.RAVAGER_ROAR, this.getSoundSource(), 0.8F, 1.2F);
@@ -375,7 +472,7 @@ public class PlundererEntity extends AbstractIllager implements InventoryCarrier
             return;
         }
         long now = this.level().getGameTime();
-        if (this.getTarget() != null) this.barShowUntil = now + 100;
+        if (this.getTarget() != null && this.captainEngaged) this.barShowUntil = now + 100;   // the bar shows only once he engages
         boolean shown = now <= this.barShowUntil;
         ServerBossEvent bar = shown ? this.ensureBossEvent() : this.bossEvent;
         if (bar == null) return;
@@ -415,9 +512,146 @@ public class PlundererEntity extends AbstractIllager implements InventoryCarrier
         super.die(source);
         // Forge's LivingDeathEvent can cancel the death: only tear down when it really happened.
         if (this.isDeadOrDying() && !this.level().isClientSide) {
+            this.releaseOwnedBoat();
             if (this.bossEvent != null) this.bossEvent.removeAllPlayers();
-            if (this.getVariant() == PlundererVariant.CAPTAIN) CaptainCrew.dismiss(this);
+            if (this.getVariant() == PlundererVariant.CAPTAIN && !this.isDecoy()) {
+                CaptainCrew.dismiss(this);   // old-save summoned crew
+                if (this.level() instanceof ServerLevel sl) CaptainMirageGoal.popDecoys(sl, this);
+            }
         }
+    }
+
+    // ---- Plunderlord v2 API ----
+
+    public boolean isHiding() { return this.hiding; }
+    public void startHiding() { this.hiding = true; }
+    public void endHiding() { this.hiding = false; }
+    public long getMirageReadyAt() { return this.mirageReadyAt; }
+    public void setMirageReadyAt(long tick) { this.mirageReadyAt = tick; }
+
+    // ---- Plunderlord v3: engagement (transient, server only; a reload starts passive, which is safe) ----
+    private boolean captainEngaged;
+    private boolean standOffDone;
+    private int engageReason;
+    private long engagedAt;
+    private boolean captainGoalsApplied;
+
+    public boolean isCaptainEngaged() { return this.captainEngaged; }
+    public boolean isStandOffDone() { return this.standOffDone; }
+    public void markStandOffDone() { this.standOffDone = true; }
+    public int getEngageReason() { return this.engageReason; }
+    public long getEngagedAt() { return this.engagedAt; }
+
+    /** He decides to fight (provoked, trespass, cornered or last stand): the lure to the open deck comes first, then the v2 fight. */
+    public void engageCaptain(@Nullable LivingEntity target, int reason) {
+        if (!this.captainEngaged) {
+            this.captainEngaged = true;
+            this.standOffDone = false;
+            this.engageReason = reason;
+            this.engagedAt = this.level().getGameTime();
+        }
+        this.endHiding();
+        if (target != null && target != this.getTarget()) this.setTarget(target);
+    }
+
+    public void disengageCaptain() {
+        this.captainEngaged = false;
+        this.standOffDone = false;
+        this.setAggressive(false);
+    }
+
+    // Transient (not saved): a Gunner's rifle aim/load/fire is one exclusive task; every other goal checks this and stays off.
+    private boolean rifleTaskActive;
+
+    public boolean isRifleTaskActive() { return this.rifleTaskActive; }
+
+    public void setRifleTaskActive(boolean active) { this.rifleTaskActive = active; }
+
+    /** Coward gate: true while the Plunderlord must not start melee, flank or abilities (not engaged yet, or the stand-off is still running). */
+    public boolean isCaptainHoldingBack() {
+        return this.getVariant() == PlundererVariant.CAPTAIN && !this.isDecoy()
+                && ContrabandConfig.Plunderer.CAPTAIN_MINIBOSS.get() && !(this.captainEngaged && this.standOffDone);
+    }
+
+    /** Invisibility with the Shadow Step / Mirage signature (no particles, no icon, not ambient), the same test CutlassEvents uses. */
+    public boolean isMirageInvisible() {
+        MobEffectInstance e = this.getEffect(MobEffects.INVISIBILITY);
+        return e != null && !e.isVisible() && !e.showIcon() && !e.isAmbient();
+    }
+
+    public boolean isDecoy() { return this.decoyOwner != null; }
+    @Nullable
+    public UUID getDecoyOwner() { return this.decoyOwner; }
+
+    /**
+     * Server only. Call after create() and before addFreshEntity; never call finalizeSpawn on a decoy (it would roll a
+     * parrot, a reserve boat and the loadout).
+     */
+    public void becomeDecoy(PlundererEntity owner, int lifeTicks) {
+        this.decoyOwner = owner.getUUID();
+        this.decoyLife = lifeTicks;
+        this.setVariant(PlundererVariant.CAPTAIN);
+        // registerGoals ran in the constructor (cannons, restock, bell, boats...): a decoy keeps none of it.
+        this.goalSelector.removeAllGoals(g -> true);
+        this.targetSelector.removeAllGoals(g -> true);
+        this.goalSelector.addGoal(0, new FloatGoal(this));
+        this.goalSelector.addGoal(1, new CaptainDecoyGoal(this));
+        for (EquipmentSlot slot : EquipmentSlot.values()) {
+            this.setItemSlot(slot, owner.getItemBySlot(slot).copy());
+            this.setDropChance(slot, 0.0F);
+        }
+        this.inventory.clearContent();
+        this.setCanPickUpLoot(false);
+        this.markReserveBoatSpent();   // the lazy roll would otherwise let a stranded decoy summon a real boat
+        this.setShoulderEntityLeft(owner.getShoulderEntityLeft().copy());   // looks only: respawn is suppressed below
+        this.setShoulderEntityRight(owner.getShoulderEntityRight().copy());
+        this.timeEntitySatOnShoulder = this.level().getGameTime();
+        this.entityData.set(DATA_ENRAGED, owner.isEnraged());
+        this.setBase(Attributes.MAX_HEALTH, owner.getMaxHealth());
+        this.setBase(Attributes.MOVEMENT_SPEED, owner.getAttributeBaseValue(Attributes.MOVEMENT_SPEED));
+        this.setBase(Attributes.KNOCKBACK_RESISTANCE, 1.0);
+        this.setHealth(owner.getHealth());
+        this.setCustomName(owner.getCustomName());
+        this.setCustomNameVisible(owner.isCustomNameVisible());
+    }
+
+    public void popDecoy() {
+        if (!(this.level() instanceof ServerLevel sl) || this.isRemoved()) return;
+        CaptainFx.decoyPop(sl, this.position());
+        this.discard();
+    }
+
+    private void tickDecoy() {
+        if (!(this.level() instanceof ServerLevel sl)) return;
+        if (--this.decoyLife <= 0 || this.isInWaterOrBubble() || this.isInLava() || this.isOnFire()) { this.popDecoy(); return; }
+        Entity owner = sl.getEntity(this.decoyOwner);
+        if (owner instanceof PlundererEntity o && o.isAlive()) {
+            this.decoyOwnerMissingTicks = 0;
+            if (this.distanceToSqr(o) > 48.0 * 48.0) this.popDecoy();
+        } else if (++this.decoyOwnerMissingTicks >= 20) {
+            this.popDecoy();
+        }
+    }
+
+    @Override
+    public boolean shouldBeSaved() { return !this.isDecoy() && super.shouldBeSaved(); }   // decoys never reach a chunk save
+
+    @Override
+    public void tick() {
+        if (this.discardOnLoad && !this.level().isClientSide) { this.discard(); return; }
+        super.tick();
+    }
+
+    @Override
+    public boolean doHurtTarget(Entity target) {
+        if (this.isDecoy()) return false;
+        return super.doHurtTarget(target);
+    }
+
+    @Override
+    public boolean startRiding(Entity vehicle, boolean force) {
+        if (this.isDecoy()) return false;
+        return super.startRiding(vehicle, force);
     }
 
     // ---- Summoned crew lifecycle (Crew Call) ----
@@ -447,12 +681,12 @@ public class PlundererEntity extends AbstractIllager implements InventoryCarrier
 
     @Override
     protected boolean shouldDropLoot() {
-        return this.crewOwner == null && super.shouldDropLoot();
+        return this.crewOwner == null && !this.isDecoy() && super.shouldDropLoot();
     }
 
     @Override
     public int getExperienceReward() {
-        return this.crewOwner != null ? 0 : super.getExperienceReward();
+        return this.crewOwner != null || this.isDecoy() ? 0 : super.getExperienceReward();
     }
 
     /** The custom weapons are never swapped out for a "better" sword on the ground (or enchanted at spawn). */
@@ -463,6 +697,7 @@ public class PlundererEntity extends AbstractIllager implements InventoryCarrier
 
     @Override
     public boolean wantsToPickUp(ItemStack stack) {
+        if (this.isDecoy()) return false;
         if (this.crewOwner != null) return false;   // crew must never walk off with the Captain's dropped cutlass
         if (this.holdsSignatureWeapon() && Mob.getEquipmentSlotForItem(stack) == EquipmentSlot.MAINHAND) return false;
         return super.wantsToPickUp(stack);
@@ -527,7 +762,7 @@ public class PlundererEntity extends AbstractIllager implements InventoryCarrier
     /** Rolled at every {@link #finalizeSpawn} call and lazily here on the first tick of a save from before this
      * feature existed (neither NBT key present). A no-op once rolled or spent; never re-rolled either way. */
     private void rollReserveBoat(RandomSource random) {
-        if (this.reserveBoatUsed || this.reserveBoatWood != null) return;
+        if (this.reserveBoatState == ReserveBoatState.SPENT || this.reserveBoatWood != null) return;
         this.reserveBoatWood = PlundererAICommon.rollReserveWood(random);
         this.reserveBoatCannon = random.nextFloat() < PlundererAICommon.RESERVE_CANNON_BOAT_CHANCE;
     }
@@ -577,12 +812,77 @@ public class PlundererEntity extends AbstractIllager implements InventoryCarrier
     }
 
     public boolean hasUnspentReserveBoat() {
-        return this.reserveBoatWood != null && !this.reserveBoatUsed;
+        return this.reserveBoatWood != null && (this.reserveBoatState == ReserveBoatState.UNPLACED
+                || this.reserveBoatState == ReserveBoatState.STOWED);
     }
 
-    /** SummonBoatGoal: latches permanently once a reserve boat has been spawned (never re-rolled or refilled). */
+    /** A destroyed reserve boat is never replaced. */
     public void markReserveBoatSpent() {
-        this.reserveBoatUsed = true;
+        this.reserveBoatState = ReserveBoatState.SPENT;
+    }
+
+    public boolean ownsBoat(Boat boat) {
+        return boat.getUUID().equals(this.ownedBoat);
+    }
+
+    public void rejectReserveBoatPlacement() {
+        this.ownedBoat = null;
+        this.reserveBoatState = ReserveBoatState.UNPLACED;
+    }
+
+    public void markReserveBoatPlaced(Boat boat) {
+        this.ownedBoat = boat.getUUID();
+        this.reserveBoatState = ReserveBoatState.PLACED;
+        boat.getPersistentData().putUUID(OwnedBoatEvents.OWNER_TAG, this.getUUID());
+        boat.captureDrops(new ArrayList<>());
+    }
+
+    public void rememberResumeBoat(Boat boat) {
+        if (boat.getControllingPassenger() == this && !this.ownsBoat(boat)) this.resumeBoat = boat.getUUID();
+    }
+
+    public boolean isResumeBoat(Boat boat) { return boat.getUUID().equals(this.resumeBoat); }
+
+    public void stowOwnedBoat(Entity vehicle) {
+        if (vehicle instanceof Boat boat) OwnedBoatEvents.stow(boat);
+    }
+
+    public void acceptOwnedBoatState(UUID boat, ReserveBoatState state) {
+        if (!boat.equals(this.ownedBoat)) return;
+        this.reserveBoatState = state;
+        this.clearPendingShoreTrip();
+    }
+
+    @Override
+    public void stopRiding() {
+        Entity vehicle = this.getVehicle();
+        super.stopRiding();
+        if (!this.level().isClientSide && vehicle instanceof Boat boat
+                && !this.level().getFluidState(this.blockPosition()).is(FluidTags.WATER)) OwnedBoatEvents.stow(boat);
+    }
+
+    private void releaseOwnedBoat() {
+        if (this.ownedBoat == null || !(this.level() instanceof ServerLevel level)) return;
+        if (level.getEntity(this.ownedBoat) instanceof Boat boat) {
+            boat.getPersistentData().remove(OwnedBoatEvents.OWNER_TAG);
+            boat.captureDrops(null);
+            if (boat.getPassengers().isEmpty()) boat.discard();
+        }
+        this.markReserveBoatSpent();
+    }
+
+    @Override
+    public void remove(RemovalReason reason) {
+        if (reason == RemovalReason.KILLED || reason == RemovalReason.DISCARDED) this.releaseOwnedBoat();
+        super.remove(reason);
+    }
+
+    private void updateOwnedBoatTracking() {
+        if (this.tickCount % 20 != 0 || this.reserveBoatState != ReserveBoatState.PLACED
+                || !(this.level() instanceof ServerLevel sl)) return;
+        if (this.ownedBoat == null) return;
+        String state = OwnedBoatEvents.takeState(sl, this.ownedBoat);
+        if (!state.isEmpty()) this.acceptOwnedBoatState(this.ownedBoat, ReserveBoatState.valueOf(state));
     }
 
     // ---- Astra reserve-boat review C5: resumable "sail to shore" continuation ----
@@ -640,19 +940,39 @@ public class PlundererEntity extends AbstractIllager implements InventoryCarrier
     }
     @Nullable public BoundingBox getShipBox() { StructureStart s = this.getCurrentShip(); return s == null ? null : s.getBoundingBox(); }
 
+    public PlundererZone getZone() { return this.zone; }
+    @Nullable private LivingEntity zoneTarget;
+    private PlundererZone targetZone = PlundererZone.LAND;
+    private long targetZoneAt;
+
+    public PlundererZone getTargetZone(LivingEntity target) {
+        long now = this.level().getGameTime();
+        if (target != this.zoneTarget || now >= this.targetZoneAt) {
+            PlundererZone previous = target == this.zoneTarget ? this.targetZone : PlundererZone.LAND;
+            this.zoneTarget = target;
+            this.targetZone = PlundererZones.classify(target, previous);
+            this.targetZoneAt = now + 5;
+        }
+        return this.targetZone;
+    }
+
     // ---- W5: ship alarm (ShipAlarm). Transient on purpose: a reload simply ends the alarm. ----
     @Nullable private BlockPos alarmRally;   // the rung bell, or the Captain's feet for a pipe-only alarm
     private int alarmDeckY;                  // feet Y of "the deck" for this alarm (RallyToDeckGoal)
     @Nullable private BoundingBox alarmBox;
     private long alarmUntil;
+    private long bellAlarmUntil;
     private long bellGlowImmuneUntil;
 
-    public void raiseAlarm(BlockPos rally, int deckY, BoundingBox box, long untilTick) {
+    public void raiseAlarm(BlockPos rally, int deckY, BoundingBox box, long untilTick, boolean bellStrike) {
+        if (this.alarmBox != null && !this.alarmBox.equals(box)) this.bellAlarmUntil = 0L;
         this.alarmRally = rally.immutable();
         this.alarmDeckY = deckY;
         this.alarmBox = box;
         this.alarmUntil = untilTick;
+        if (bellStrike) this.bellAlarmUntil = untilTick;
     }
+    public boolean isBellAlarmed() { return this.isAlarmed() && this.level().getGameTime() < this.bellAlarmUntil; }
     public boolean isAlarmed() { return this.alarmBox != null && this.level().getGameTime() < this.alarmUntil; }
     @Nullable public BlockPos getAlarmRally() { return this.alarmRally; }
     public int getAlarmDeckY() { return this.alarmDeckY; }
@@ -664,6 +984,216 @@ public class PlundererEntity extends AbstractIllager implements InventoryCarrier
     public void setSeaPursuitGiveUpUntil(long tick) { this.seaPursuitGiveUpUntil = tick; }
     @Nullable public BoundingBox getAlarmBox() { return this.alarmBox; }
     public void setBellGlowImmuneUntil(long tick) { this.bellGlowImmuneUntil = tick; }
+
+    // ---- v3 boats lane: rope boarding, boat launch, boat lockout (transient, server only) ----
+    private int boatIdleTicks;                 // consecutive real ticks riding a Boat with no live target
+    private long boatLockoutUntil;             // BoardBoat/SummonBoat/LaunchBoat refuse until this game time
+    private long boatChaseRequestUntil;        // LaunchBoatGoal landed us in the sea: board or summon at once until then
+    private boolean launchingBoat;             // LaunchBoatGoal running (counts toward the per-ship chaser cap)
+    private boolean boardingRope;              // RopeBoardingGoal running (a passenger waits for its driver)
+    private long seaChaseSince = -1L;          // game time the current target was first seen at sea, -1 = not at sea
+    private int seaChaseTargetId = -1;
+    @Nullable private StructureStart homeShip;
+    @Nullable private BlockPos homeShipFor;    // the home the cached lookup was made for
+    private long homeShipCheckedAt = Long.MIN_VALUE / 2;
+
+    // Same anti-under-observation pattern as inWaterTicks: a higher-priority goal can block a goal's canUse, so the counters live here.
+    private void updateBoatIdleTracking() {
+        LivingEntity t = this.getTarget();
+        this.boatIdleTicks = this.getVehicle() instanceof Boat && (t == null || !t.isAlive()) ? this.boatIdleTicks + 1 : 0;
+    }
+
+    // Sea chase retreat rule (PlundererAICommon#seaChaseHolds): transient, ticks since the current target was last in line of sight.
+    private int sightTargetId = -1;
+    private long targetSeenAt;
+
+    private void updateTargetSightTracking() {
+        LivingEntity t = this.getTarget();
+        if (t == null) { this.sightTargetId = -1; return; }
+        long now = this.level().getGameTime();
+        if (t.getId() != this.sightTargetId) {
+            this.sightTargetId = t.getId();
+            this.targetSeenAt = now;
+        } else if (this.tickCount % 4 == 0 && this.hasLineOfSight(t)) {
+            this.targetSeenAt = now;
+        }
+    }
+
+    public int getTicksSinceTargetSeen() {
+        return this.getTarget() == null || this.sightTargetId < 0 ? 0 : (int) (this.level().getGameTime() - this.targetSeenAt);
+    }
+
+    // Cannon-first (owner): a deck crewman whose target is on the water mans a free cannon before any dive/launch. The
+    // deferral is time-boxed per target so a cannon that keeps refusing (aim limits, rejected) cannot pin the crew on deck.
+    private static final int CANNON_FIRST_PATIENCE = 300;
+    private static final int CANNON_FIRST_BOAT_PATIENCE = 600;   // owner 2026-10-18: a target in a boat gets twice the patience
+    private static final int CANNON_RELOAD_HOLD = 100;           // owner 2026-10-18: ticks after leaving a gun that still count as "at the guns"
+    private int cannonFirstTargetId = -1;
+    private long cannonFirstAt;
+    private long cannonFirstSince = -1L;
+    private boolean cannonFirst;
+    private long lastMannedCannonAt = Long.MIN_VALUE / 2;
+
+    public boolean shouldManCannonFirst(LivingEntity target) {
+        long now = this.level().getGameTime();
+        if (this.isManningCannon()) { this.cannonFirstSince = now; return true; }   // using or claiming one: never dives
+        // owner 2026-10-18: the gun he just left (emptied, or between goal runs) is about to be restocked or re-manned:
+        // no dive in that gap. lastMannedCannonAt is set in customServerAiStep (callers skip this method while he mans).
+        if (now - this.lastMannedCannonAt <= CANNON_RELOAD_HOLD && UseCannonBlockGoal.wantsCannonFor(this, target)) return true;
+        if (target.getId() != this.cannonFirstTargetId) {
+            this.cannonFirstTargetId = target.getId();
+            this.cannonFirstSince = -1L;
+            this.cannonFirstAt = 0L;
+        }
+        if (now >= this.cannonFirstAt) {
+            this.cannonFirstAt = now + 20;
+            if (!this.hasOwnUsableCannonFor(target)) {
+                this.cannonFirstSince = -1L;
+                this.cannonFirst = false;
+            } else {
+                if (this.cannonFirstSince < 0L) this.cannonFirstSince = now;
+                // owner 2026-10-18: patience counts from the later of "first saw a usable gun" and "last manned one";
+                // a target in a boat gets the longer patience
+                long since = Math.max(this.cannonFirstSince, this.lastMannedCannonAt);
+                int patience = target.getVehicle() instanceof Boat ? CANNON_FIRST_BOAT_PATIENCE : CANNON_FIRST_PATIENCE;
+                this.cannonFirst = now - since <= patience;
+            }
+        }
+        return this.cannonFirst;
+    }
+
+    // owner 2026-10-18: ask this crewman's own cannon goal, which also skips the guns it rejected after refused shots
+    private boolean hasOwnUsableCannonFor(LivingEntity target) {
+        for (var w : this.goalSelector.getAvailableGoals()) {
+            if (w.getGoal() instanceof UseCannonBlockGoal own) return own.hasUsableCannonNow(target);
+        }
+        return UseCannonBlockGoal.hasUsableCannonFor(this, target);
+    }
+
+    /**
+     * owner 2026-10-18: the single gate for leaving the deck after {@code target} (RopeDiveGoal, LaunchBoatGoal). Never
+     * while a usable cannon comes first; and for a target riding a boat, only for a fixed share of the crew
+     * (plunderer.boat_target_leave_chance). The roll is per crewman and target, so it cannot flicker between checks.
+     */
+    public boolean mayLeaveShipFor(LivingEntity target) {
+        if (target.getVehicle() instanceof Boat
+                && this.boatTargetRoll(target) >= ContrabandConfig.Plunderer.BOAT_TARGET_LEAVE_CHANCE.get()) return false;
+        return !this.shouldManCannonFirst(target);
+    }
+
+    // Deterministic value in [0, 1) from both UUIDs (a 64-bit finalizer mix): same crewman + same target = same roll.
+    private float boatTargetRoll(LivingEntity target) {
+        long h = this.getUUID().getLeastSignificantBits() * 0x9E3779B97F4A7C15L ^ target.getUUID().getMostSignificantBits();
+        h ^= h >>> 33;
+        h *= 0xFF51AFD7ED558CCDL;
+        h ^= h >>> 33;
+        h *= 0xC4CEB9FE1A85EC53L;
+        h ^= h >>> 33;
+        return (h >>> 40) / (float) (1L << 24);
+    }
+
+    private void updateSeaChaseTracking() {
+        LivingEntity t = this.getTarget();
+        boolean atSea = t != null && t.isAlive() && PlundererAICommon.isAtSea(t)
+                && PlundererAICommon.withinSeaLeash(this, t, PlundererAICommon.SEA_HUNT_LEASH);
+        if (!atSea) { this.seaChaseSince = -1L; this.seaChaseTargetId = -1; return; }
+        if (this.seaChaseSince < 0L || t.getId() != this.seaChaseTargetId) {
+            this.seaChaseSince = this.level().getGameTime();
+            this.seaChaseTargetId = t.getId();
+        }
+    }
+
+    /** Consecutive real ticks spent riding a boat with no live target (RopeBoardingGoal's idle trigger). */
+    public int getBoatIdleTicks() { return this.boatIdleTicks; }
+    /** True while a boat lockout is running: Board/Summon/LaunchBoat goals refuse. */
+    public boolean isBoatLockedOut() { return this.level().getGameTime() < this.boatLockoutUntil; }
+    /** Blocks boarding, summoning and launching boats for {@code ticks} (never shortens a longer lockout). */
+    public void lockOutBoats(int ticks) { this.boatLockoutUntil = Math.max(this.boatLockoutUntil, this.level().getGameTime() + ticks); }
+    /** LaunchBoatGoal landed us in the sea: for {@code ticks}, board a nearby boat or deploy the reserve at once. */
+    public void requestBoatChase(int ticks) {
+        this.boatChaseRequestUntil = this.level().getGameTime() + ticks;
+        this.boatLockoutUntil = 0L;   // a deliberate dive overrides the post-climb lockout, or the reserve could never deploy
+    }
+    public boolean hasBoatChaseRequest() { return this.level().getGameTime() < this.boatChaseRequestUntil; }
+    public void clearBoatChaseRequest() { this.boatChaseRequestUntil = 0L; }
+    public boolean isLaunchingBoat() { return this.launchingBoat; }
+    public void setLaunchingBoat(boolean launching) { this.launchingBoat = launching; }
+    public boolean isBoardingRope() { return this.boardingRope; }
+    public void setBoardingRope(boolean boarding) { this.boardingRope = boarding; }
+    /** Ticks the current target has been at sea (within the leash), -1 when it is not. */
+    public int getSeaChaseTicks() {
+        return this.seaChaseSince < 0L ? -1 : (int) Math.min(this.level().getGameTime() - this.seaChaseSince, Integer.MAX_VALUE);
+    }
+
+    /** Crew boat AI applies: never the Plunderlord, never a decoy (runtime check: the variant is rolled after registerGoals). */
+    public boolean usesCrewBoatAi() { return this.getVariant() != PlundererVariant.CAPTAIN && !this.isDecoy(); }
+
+    /** Manning or restocking a deck cannon (owner: cannon crews never leave the ship for a boat). */
+    public boolean isManningCannon() {
+        return this.goalSelector.getRunningGoals().anyMatch(w -> w.getGoal() instanceof UseCannonBlockGoal
+                || w.getGoal() instanceof RestockCannonGoal);
+    }
+
+    /** BoatRestockGoal is running (RopeBoardingGoal leaves a restocking boat alone). */
+    public boolean isRestockingBoat() {
+        return this.goalSelector.getRunningGoals().anyMatch(w -> w.getGoal() instanceof BoatRestockGoal);
+    }
+
+    /**
+     * The galleon containing this mob's ship home, cached; null when homeless, off-structure or client side. Worldgen
+     * boat crews are homed on the water up to 3 blocks outside the ship box (the boat spawn spread), so the home is
+     * also probed 8 blocks along each axis.
+     */
+    @Nullable
+    public StructureStart getHomeShip() {
+        if (!(this.level() instanceof ServerLevel sl)) return null;
+        BlockPos home = this.shipHomePos;
+        if (home == null) return null;
+        long now = sl.getGameTime();
+        if (!home.equals(this.homeShipFor) || now - this.homeShipCheckedAt >= 200) {
+            this.homeShipFor = home;
+            this.homeShipCheckedAt = now;
+            StructureStart found = null;
+            BlockPos[] probes = {home, home.offset(8, 0, 0), home.offset(-8, 0, 0), home.offset(0, 0, 8), home.offset(0, 0, -8)};
+            for (BlockPos probe : probes) {
+                if (!sl.isLoaded(probe)) continue;   // never load a chunk for this lookup
+                found = GalleonShips.shipAt(sl, probe);
+                if (found != null) break;
+            }
+            this.homeShip = found;
+        }
+        return this.homeShip;
+    }
+
+    /** Home ship, else the galleon this mob is standing in (getCurrentShip). */
+    @Nullable
+    public StructureStart getBoardingShip() {
+        StructureStart home = this.getHomeShip();
+        return home != null ? home : this.getCurrentShip();
+    }
+
+    /** Boat-crew home: worldgen stores the boat's blockPosition(), the AIR cell just above the water, so test the cell and the one below. */
+    public boolean isHomeAtSea() {
+        BlockPos h = this.shipHomePos;
+        if (h == null) return false;
+        return this.level().getFluidState(h).is(FluidTags.WATER) || this.level().getFluidState(h.below()).is(FluidTags.WATER);
+    }
+
+    /** Re-runs the boat navigation/move-control swap now instead of next customServerAiStep (mount/dismount mid-goal). */
+    public void refreshBoatControls() { this.updateBoatControls(); }
+
+    /**
+     * Leaving a boat by any means other than AbandonShipGoal (rope boarding, a Plunderlord teleport): drops every pending
+     * boat trip, swaps the land navigation back in at once and blocks re-boarding briefly. Call AFTER stopRiding().
+     */
+    public void clearBoatTripState(int lockoutTicks) {
+        this.pendingShoreBerth = null;
+        this.rescueReturnRequested = false;
+        this.boatChaseRequestUntil = 0L;
+        this.launchingBoat = false;
+        this.lockOutBoats(lockoutTicks);
+        this.updateBoatControls();
+    }
 
     @Override
     public boolean canBeAffected(MobEffectInstance effect) {
@@ -707,7 +1237,30 @@ public class PlundererEntity extends AbstractIllager implements InventoryCarrier
         return i >= 0 && i < all.length ? all[i] : PlundererVariant.PLUNDERER;
     }
 
-    public void setVariant(PlundererVariant variant) { this.entityData.set(DATA_VARIANT, variant.ordinal()); }
+    public void setVariant(PlundererVariant variant) {
+        this.entityData.set(DATA_VARIANT, variant.ordinal());
+        if (variant == PlundererVariant.CAPTAIN) this.applyCaptainGoalSet();
+    }
+
+    /**
+     * registerGoals runs in the Mob constructor, before the variant is known, so the Plunderlord's goal set is adjusted here
+     * (ledger spawn before addFreshEntity, or readAdditionalSaveData; a decoy has set its owner first and clears all goals itself).
+     * removeAllGoals does not stop running goals, which is fine: nothing is running at any of these points.
+     */
+    private void applyCaptainGoalSet() {
+        if (this.captainGoalsApplied || this.level().isClientSide || this.isDecoy()) return;
+        this.captainGoalsApplied = true;
+        // Crew duties that would walk him out of his quarters or grind him on the gold door. The boats lane also gates its
+        // own goals through usesCrewBoatAi(); AbandonShipGoal stays as the safety valve out of a boat.
+        this.goalSelector.removeAllGoals(g -> g instanceof RallyToDeckGoal || g instanceof ShipRouteGoal
+                || g instanceof UseCannonBlockGoal || g instanceof RestockCannonGoal || g instanceof UseCannonBoatGoal
+                || g instanceof BoatRestockGoal || g instanceof BoardBoatGoal || g instanceof SummonBoatGoal
+                || g instanceof BoatPursuitGoal || g instanceof IAmTheCaptainGoal || g instanceof BoatSpotterGoal
+                || g instanceof RopeBoardingGoal || g instanceof RopeDiveGoal || g instanceof LaunchBoatGoal);
+        this.goalSelector.addGoal(0, new CaptainWaterEscapeGoal(this));
+        this.goalSelector.addGoal(1, new CaptainLureGoal(this));
+        this.goalSelector.addGoal(6, new CaptainQuartersGoal(this));
+    }
 
     private boolean isVariantRolled() { return this.entityData.get(DATA_VARIANT) != UNROLLED_VARIANT; }
 
@@ -749,7 +1302,9 @@ public class PlundererEntity extends AbstractIllager implements InventoryCarrier
             reserve.putBoolean("cannon", this.reserveBoatCannon);
             tag.put("ContrabandReserveBoat", reserve);
         }
-        if (this.reserveBoatUsed) tag.putBoolean("ContrabandReserveBoatUsed", true);
+        tag.putBoolean("ContrabandReserveBoatUsed", this.reserveBoatState == ReserveBoatState.SPENT);
+        tag.putString("ContrabandReserveBoatState", this.reserveBoatState.name());
+        if (this.ownedBoat != null) tag.putUUID("ContrabandOwnedBoat", this.ownedBoat);
         // Astra reserve-boat review C5/C4: persist the resumable states across a save/reload.
         if (this.pendingShoreBerth != null) tag.put("ContrabandPendingShoreBerth", NbtUtils.writeBlockPos(this.pendingShoreBerth));
         if (this.rescueReturnRequested) tag.putBoolean("ContrabandRescueReturnRequested", true);
@@ -760,6 +1315,7 @@ public class PlundererEntity extends AbstractIllager implements InventoryCarrier
             tag.putUUID("CrewOwner", this.crewOwner);
             tag.putInt("CrewLife", this.crewLifeTicks);
         }
+        if (this.isDecoy()) tag.putBoolean("ContrabandDecoy", true);
     }
 
     @Override
@@ -793,7 +1349,14 @@ public class PlundererEntity extends AbstractIllager implements InventoryCarrier
             this.reserveBoatWood = Boat.Type.byName(reserve.getString("wood"));
             this.reserveBoatCannon = reserve.getBoolean("cannon");
         }
-        this.reserveBoatUsed = tag.getBoolean("ContrabandReserveBoatUsed");
+        this.reserveBoatState = tag.getBoolean("ContrabandReserveBoatUsed")
+                ? ReserveBoatState.SPENT : ReserveBoatState.UNPLACED;
+        if (tag.contains("ContrabandReserveBoatState", Tag.TAG_STRING)) {
+            try { this.reserveBoatState = ReserveBoatState.valueOf(tag.getString("ContrabandReserveBoatState")); }
+            catch (IllegalArgumentException ignored) { }
+        }
+        this.ownedBoat = tag.hasUUID("ContrabandOwnedBoat") ? tag.getUUID("ContrabandOwnedBoat") : null;
+        this.resumeBoat = null;
         // Astra reserve-boat review C5/C4.
         this.pendingShoreBerth = tag.contains("ContrabandPendingShoreBerth", Tag.TAG_COMPOUND)
                 ? NbtUtils.readBlockPos(tag.getCompound("ContrabandPendingShoreBerth")) : null;
@@ -803,6 +1366,7 @@ public class PlundererEntity extends AbstractIllager implements InventoryCarrier
         this.crewSummonedTotal = tag.getInt("CaptainCrewTotal");
         this.crewOwner = tag.hasUUID("CrewOwner") ? tag.getUUID("CrewOwner") : null;
         this.crewLifeTicks = tag.contains("CrewLife", Tag.TAG_INT) ? tag.getInt("CrewLife") : 1200;
+        if (tag.getBoolean("ContrabandDecoy")) this.discardOnLoad = true;
     }
 
     /** CONVENTIONS s15. Version 1 is the first layout: nothing to migrate yet. */
@@ -954,6 +1518,7 @@ public class PlundererEntity extends AbstractIllager implements InventoryCarrier
 
     /** Called by ParrotLandOnPlundererGoal and the spawn roll. Discards the entity on success. */
     public boolean setEntityOnShoulder(LivingEntity parrot) {
+        if (this.isDecoy()) return false;
         CompoundTag tag = new CompoundTag();
         if (!parrot.saveAsPassenger(tag)) return false;               // port: honour the boolean (upstream ignores it)
         float leftChance = this.getMainArm() == HumanoidArm.RIGHT ? 0.8f : 0.2f;
@@ -1020,12 +1585,25 @@ public class PlundererEntity extends AbstractIllager implements InventoryCarrier
 
     @Override
     public boolean hurt(DamageSource source, float amount) {
+        if (this.isDecoy()) { if (!this.level().isClientSide && !this.isRemoved()) this.popDecoy(); return false; }   // any hit pops it: no death, loot, XP or events
         boolean didHurt = super.hurt(source, amount);
-        if (didHurt && !this.level().isClientSide) this.removeEntitiesOnShoulder();
+        if (didHurt && !this.level().isClientSide) {
+            this.removeEntitiesOnShoulder();
+            if (this.getVariant() == PlundererVariant.CAPTAIN) {
+                CaptainMind.onHurt(this, source);   // hit by an enemy: he fights (ends the hide, starts the lure)
+                if (this.isMirageInvisible() && this.level() instanceof ServerLevel sl) {
+                    // CQ EntityPirateBoss:131-134: damage reveals him. CQ re-casts after 30-60 t; Contraband floors it at 100 t.
+                    this.removeEffect(MobEffects.INVISIBILITY);
+                    CaptainFx.decloak(sl, this);
+                    this.mirageReadyAt = Math.max(this.mirageReadyAt, this.level().getGameTime() + 100L);
+                }
+            }
+        }
         return didHurt;
     }
 
     protected void removeEntitiesOnShoulder() {
+        if (this.isDecoy()) { this.setShoulderEntityLeft(new CompoundTag()); this.setShoulderEntityRight(new CompoundTag()); return; }
         if (this.timeEntitySatOnShoulder + 20L < this.level().getGameTime()) {
             this.respawnEntityOnShoulder(this.getShoulderEntityLeft());
             this.setShoulderEntityLeft(new CompoundTag());
@@ -1035,6 +1613,7 @@ public class PlundererEntity extends AbstractIllager implements InventoryCarrier
     }
 
     private void respawnEntityOnShoulder(CompoundTag tag) {
+        if (this.isDecoy()) return;
         if (!this.level().isClientSide && !tag.isEmpty()) {
             EntityType.create(tag, this.level()).ifPresent(entity -> {
                 if (entity instanceof LivingEntity) LivingEntityTamable.setOwner(entity, this);  // upstream casts blindly

@@ -14,16 +14,42 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.TamableAnimal;
 
 import javax.annotation.Nullable;
+import java.util.UUID;
 
 /** Owner link on a foreign entity (a vanilla parrot), stored in Forge persistent data ("ForgeData"). */
 public final class LivingEntityTamable {
     public static final String OWNER_KEY = "ContrabandLivingOwner";
+    /** The first owner a parrot was linked to (plunderer v3); unlike OWNER_KEY it survives the owner's death. */
+    public static final String FIRST_OWNER_KEY = "ContrabandFirstOwner";
     private static final double MAX_FOLLOW_DIST_SQR = 144.0; // upstream LivingEntityTamable.java:36
 
     private LivingEntityTamable() {}
 
     public static void setOwner(Entity self, LivingEntity owner) {
-        self.getPersistentData().putUUID(OWNER_KEY, owner.getUUID());
+        CompoundTag data = self.getPersistentData();
+        data.putUUID(OWNER_KEY, owner.getUUID());
+        if (!data.hasUUID(FIRST_OWNER_KEY)) data.putUUID(FIRST_OWNER_KEY, owner.getUUID());   // never overwritten, never cleared
+    }
+
+    /** The first owner ever linked (permanent), else the current link; null when there is neither. */
+    @Nullable
+    public static UUID getFirstOwnerUUID(Entity self) {
+        CompoundTag data = self.getPersistentData();
+        if (data.hasUUID(FIRST_OWNER_KEY)) return data.getUUID(FIRST_OWNER_KEY);
+        return data.hasUUID(OWNER_KEY) ? data.getUUID(OWNER_KEY) : null;
+    }
+
+    /** True when {@code owner} is the first owner or the current owner link. */
+    public static boolean isLinkedTo(Entity self, UUID owner) {
+        CompoundTag data = self.getPersistentData();
+        return data.hasUUID(FIRST_OWNER_KEY) && data.getUUID(FIRST_OWNER_KEY).equals(owner)
+                || data.hasUUID(OWNER_KEY) && data.getUUID(OWNER_KEY).equals(owner);
+    }
+
+    /** A parrot released before the first-owner key existed: its current link is the best record of its first owner. */
+    public static void backfillFirstOwner(Entity self) {
+        CompoundTag data = self.getPersistentData();
+        if (data.hasUUID(OWNER_KEY) && !data.hasUUID(FIRST_OWNER_KEY)) data.putUUID(FIRST_OWNER_KEY, data.getUUID(OWNER_KEY));
     }
 
     public static void clearOwner(Entity self) {

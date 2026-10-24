@@ -6,13 +6,16 @@ package com.temog.contraband.content.plunderer;
 
 import com.temog.contraband.config.ContrabandConfig;
 import com.temog.contraband.content.plunderer.goal.FollowLivingOwnerGoal;
+import com.temog.contraband.content.plunderer.goal.ParrotAvengeOwnerGoal;
 import com.temog.contraband.content.plunderer.goal.ParrotLandOnPlundererGoal;
 
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.goal.WrappedGoal;
 import net.minecraft.world.entity.animal.Parrot;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
 
@@ -23,6 +26,8 @@ public final class PlundererParrotsFeature {
         PlundererParrotsRegistry.init();
         modBus.addListener(PlundererParrotsFeature::onCommonSetup);
         MinecraftForge.EVENT_BUS.addListener(PlundererParrotsFeature::onEntityJoin);
+        MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, PlundererParrotRevenge::onLivingDeath);
+        MinecraftForge.EVENT_BUS.addListener(PlundererParrotCap::onLevelTick);
     }
 
     public static boolean isActive() {
@@ -43,10 +48,16 @@ public final class PlundererParrotsFeature {
         if (event.getLevel().isClientSide()) return;                          // CONVENTIONS s10
         if (!isActive()) return;
         if (!(event.getEntity() instanceof Parrot parrot) || parrot.getType() != EntityType.PARROT) return;
+        boolean hasLand = false, hasAvenge = false;
         for (WrappedGoal g : parrot.goalSelector.getAvailableGoals()) {       // idempotent (also runs on world reload)
-            if (g.getGoal() instanceof ParrotLandOnPlundererGoal) return;
+            if (g.getGoal() instanceof ParrotLandOnPlundererGoal) hasLand = true;
+            else if (g.getGoal() instanceof ParrotAvengeOwnerGoal) hasAvenge = true;
         }
-        parrot.goalSelector.addGoal(3, new ParrotLandOnPlundererGoal(parrot));       // upstream ServerEvents.java:202-203
-        parrot.goalSelector.addGoal(2, new FollowLivingOwnerGoal(parrot, 1.0, 1.0F, 1.0F));
+        if (!hasLand) {
+            parrot.goalSelector.addGoal(3, new ParrotLandOnPlundererGoal(parrot));   // upstream ServerEvents.java:202-203
+            parrot.goalSelector.addGoal(2, new FollowLivingOwnerGoal(parrot, 1.0, 1.0F, 1.0F));
+        }
+        if (!hasAvenge) parrot.goalSelector.addGoal(1, new ParrotAvengeOwnerGoal(parrot));   // inert without a revenge target
+        PlundererParrotRevenge.onParrotJoin(parrot, (ServerLevel) event.getLevel());
     }
 }

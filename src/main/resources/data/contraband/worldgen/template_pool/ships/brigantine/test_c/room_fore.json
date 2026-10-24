@@ -1,0 +1,14 @@
+{
+  "fallback": "minecraft:empty",
+  "elements": [
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "contraband:dry_single_pool_element",
+        "location": "contraband:ships/brigantine/slot_fore_2",
+        "processors": "contraband:galleon",
+        "projection": "rigid"
+      }
+    }
+  ]
+}

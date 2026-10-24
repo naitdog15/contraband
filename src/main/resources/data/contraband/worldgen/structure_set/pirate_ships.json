@@ -1,0 +1,48 @@
+{
+  "structures": [
+    {
+      "structure": "contraband:pirate_sloop",
+      "weight": 3
+    },
+    {
+      "structure": "contraband:pirate_brigantine",
+      "weight": 2
+    },
+    {
+      "structure": "contraband:pirate_cutter",
+      "weight": 2
+    },
+    {
+      "structure": "contraband:pirate_schooner",
+      "weight": 2
+    },
+    {
+      "structure": "contraband:pirate_frigate",
+      "weight": 1
+    },
+    {
+      "structure": "contraband:pirate_flagship",
+      "weight": 1
+    }
+  ],
+  "placement": {
+    "type": "contraband:random_spread_with_exclusion",
+    "salt": 1739204681,
+    "spacing": 28,
+    "separation": 12,
+    "exclusion_zones": [
+      {
+        "chunk_count": 4,
+        "other_set": "contraband:galleons"
+      },
+      {
+        "chunk_count": 12,
+        "other_set": "minecraft:villages"
+      },
+      {
+        "chunk_count": 5,
+        "other_set": "minecraft:ocean_monuments"
+      }
+    ]
+  }
+}

@@ -1,6 +1,26 @@
 {
-  "parent": "item/handheld",
-  "textures": {
-    "layer0": "contraband:item/flintlock_rifle"
-  }
+  "loader": "forge:separate_transforms",
+  "gui_light": "front",
+  "base": {
+    "parent": "contraband:item/flintlock_rifle_in_hand"
+  },
+  "perspectives": {
+    "gui": {
+      "parent": "contraband:item/flintlock_rifle_sprite"
+    },
+    "ground": {
+      "parent": "contraband:item/flintlock_rifle_sprite"
+    },
+    "fixed": {
+      "parent": "contraband:item/flintlock_rifle_sprite"
+    }
+  },
+  "overrides": [
+    {
+      "predicate": {
+        "contraband:aiming": 1
+      },
+      "model": "contraband:item/flintlock_rifle_aiming"
+    }
+  ]
 }

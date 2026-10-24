@@ -37,6 +37,62 @@
     "sounds": [ "contraband:entity/plunderer/celebrate1", "contraband:entity/plunderer/celebrate2", "contraband:entity/plunderer/celebrate3", "contraband:entity/plunderer/celebrate4" ],
     "subtitle": "subtitles.contraband.plunderer.celebrate"
   },
+  "entity.plunderlord.cloak": {
+    "sounds": [ "contraband:entity/plunderlord/cloak1", "contraband:entity/plunderlord/cloak2", "contraband:entity/plunderlord/cloak3" ],
+    "subtitle": "subtitles.contraband.plunderlord.cloak"
+  },
+  "entity.plunderlord.materialize": {
+    "sounds": [ "contraband:entity/plunderlord/materialize1", "contraband:entity/plunderlord/materialize2", "contraband:entity/plunderlord/materialize3" ],
+    "subtitle": "subtitles.contraband.plunderlord.materialize"
+  },
+  "entity.plunderlord.decoy_pop": {
+    "sounds": [ "contraband:entity/plunderlord/decoy_pop1", "contraband:entity/plunderlord/decoy_pop2", "contraband:entity/plunderlord/decoy_pop3" ],
+    "subtitle": "subtitles.contraband.plunderlord.decoy_pop"
+  },
+  "entity.plunderlord.decloak": {
+    "sounds": [ "contraband:entity/plunderlord/decloak1", "contraband:entity/plunderlord/decloak2" ],
+    "subtitle": "subtitles.contraband.plunderlord.decloak"
+  },
+  "entity.plunderer.shadow_step": {
+    "sounds": [ "contraband:entity/plunderlord/shadow_step1", "contraband:entity/plunderlord/shadow_step2", "contraband:entity/plunderlord/shadow_step3" ],
+    "subtitle": "subtitles.contraband.plunderer.shadow_step"
+  },
+  "item.flintlock_rifle.fire": {
+    "sounds": [ "contraband:item/flintlock_rifle/fire1", "contraband:item/flintlock_rifle/fire2", "contraband:item/flintlock_rifle/fire3" ],
+    "subtitle": "subtitles.contraband.flintlock_rifle.fire"
+  },
+  "item.flintlock_rifle.cock": {
+    "sounds": [ "contraband:item/flintlock_rifle/cock1", "contraband:item/flintlock_rifle/cock2" ],
+    "subtitle": "subtitles.contraband.flintlock_rifle.cock"
+  },
+  "item.flintlock_rifle.lock": {
+    "sounds": [ "contraband:item/flintlock_rifle/lock1", "contraband:item/flintlock_rifle/lock2" ],
+    "subtitle": "subtitles.contraband.flintlock_rifle.lock"
+  },
+  "item.flintlock_rifle.load_start": {
+    "sounds": [ "contraband:item/flintlock_rifle/load_start1", "contraband:item/flintlock_rifle/load_start2" ],
+    "subtitle": "subtitles.contraband.flintlock_rifle.load_start"
+  },
+  "item.flintlock_rifle.load_middle": {
+    "sounds": [ "contraband:item/flintlock_rifle/load_middle1", "contraband:item/flintlock_rifle/load_middle2" ],
+    "subtitle": "subtitles.contraband.flintlock_rifle.load_middle"
+  },
+  "item.flintlock_rifle.load_end": {
+    "sounds": [ "contraband:item/flintlock_rifle/load_end1", "contraband:item/flintlock_rifle/load_end2" ],
+    "subtitle": "subtitles.contraband.flintlock_rifle.load_end"
+  },
+  "item.flintlock_rifle.dry_fire": {
+    "sounds": [ "contraband:item/flintlock_rifle/dry_fire1", "contraband:item/flintlock_rifle/dry_fire2" ],
+    "subtitle": "subtitles.contraband.flintlock_rifle.dry_fire"
+  },
+  "item.flintlock_rifle.impact": {
+    "sounds": [ "contraband:item/flintlock_rifle/impact1", "contraband:item/flintlock_rifle/impact2", "contraband:item/flintlock_rifle/impact3" ],
+    "subtitle": "subtitles.contraband.flintlock_rifle.impact"
+  },
+  "item.plunderer_cutlass.backstab": {
+    "sounds": [ "contraband:item/plunderer_cutlass/backstab1", "contraband:item/plunderer_cutlass/backstab2", "contraband:item/plunderer_cutlass/backstab3" ],
+    "subtitle": "subtitles.contraband.item.plunderer_cutlass.backstab"
+  },
   "entity.parrot.imitate.plunderer": {
     "sounds": [
       {

@@ -26,8 +26,25 @@ public class PlundererNearestAttackableTargetGoal<A extends LivingEntity> extend
         super(mob, targetType, randomInterval, mustSee, mustReach, targetPredicate);
     }
 
+    public static final int SEA_CHASE_UNSEEN_MEMORY = 200;   // waves, hulls and boats break sight often at sea
+
+    @Override
+    public boolean canContinueToUse() {
+        // A sea chase (diver or boat crew after a target in the water) keeps its target through broken sight and past
+        // the land follow range, up to the sea keep-leash; ordinary combat keeps the vanilla 60 ticks.
+        this.unseenMemoryTicks = isSeaChase((PlundererEntity) this.mob) ? SEA_CHASE_UNSEEN_MEMORY : 60;
+        return super.canContinueToUse();
+    }
+
     @Override
     protected double getFollowDistance() {
-        return Math.max(((PlundererEntity) this.mob).getSpyglassMaxSeeDistance(), super.getFollowDistance());
+        double base = Math.max(((PlundererEntity) this.mob).getSpyglassMaxSeeDistance(), super.getFollowDistance());
+        return isSeaChase((PlundererEntity) this.mob) ? Math.max(base, PlundererAICommon.SEA_HUNT_LEASH_KEEP) : base;
+    }
+
+    /** Shared with PlundererEntity's HurtByTargetGoal so a retaliation target survives a sea chase too. */
+    public static boolean isSeaChase(PlundererEntity p) {
+        return (p.getZone() == PlundererZones.PlundererZone.SEAS || p.hasBoatChaseRequest())
+                && PlundererAICommon.hasSeaChaseTarget(p);
     }
 }

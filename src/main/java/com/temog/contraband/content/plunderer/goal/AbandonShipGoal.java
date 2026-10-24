@@ -4,6 +4,7 @@ package com.temog.contraband.content.plunderer.goal;
 import com.temog.contraband.content.plunderer.PlundererEntity;
 import com.temog.contraband.registry.ContrabandTags;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -98,7 +99,9 @@ public class AbandonShipGoal extends Goal {
 
     protected void doStopRiding() {
         Vec3 oldPos = this.mob.position();
+        Entity vehicle = this.mob.getVehicle();
         this.mob.stopRiding();
+        if (this.mob instanceof PlundererEntity p && !p.level().getFluidState(p.blockPosition()).is(FluidTags.WATER)) p.stowOwnedBoat(vehicle);
         if (this.mob instanceof EnderMan em) {
             //same as teleport but without the valid position checks for current pos
             Level level = em.level();

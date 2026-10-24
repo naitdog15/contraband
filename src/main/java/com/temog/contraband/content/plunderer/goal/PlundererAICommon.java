@@ -2,6 +2,7 @@
 package com.temog.contraband.content.plunderer.goal;
 
 import com.temog.contraband.content.cannonboat.CannonBoatEntity;
+import com.temog.contraband.config.ContrabandConfig;
 import com.temog.contraband.content.plunderer.PlundererEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.FluidTags;
@@ -18,6 +19,16 @@ import java.util.List;
 public final class PlundererAICommon {
     private PlundererAICommon() {}
 
+    public static boolean canUseReserveBoat(PlundererEntity p) {
+        return canUseReserveBoat(p, p.blockPosition());
+    }
+
+    static boolean canUseReserveBoat(PlundererEntity p, BlockPos water) {
+        return ContrabandConfig.Plunderer.USE_BOATS.get()
+                && !p.isBoatLockedOut() && SummonBoatGoal.reserveVariantAvailable(p)
+                && SummonBoatGoal.findPlacementSpotFor(p, water) != null;
+    }
+
     /**
      * Boat restock (LEAD-PLAN-r3.md D4; Astra r3 C4): shared by {@link BoatRestockGoal} and
      * {@code PlundererEntity}'s per-tick quiet-window tracker, so both read the exact same definition of
@@ -31,6 +42,15 @@ public final class PlundererAICommon {
             }
         }
         return false;
+    }
+
+    public static boolean isShipBoundCrew(PlundererEntity mob) {
+        return mob.usesCrewBoatAi() && (mob.getShipHomePos() != null || mob.getBoardingShip() != null);
+    }
+
+    public static boolean needsSeaBoat(PlundererEntity mob) {
+        return mob.getZone() == PlundererZones.PlundererZone.SEAS
+                && (mob.getTarget() != null || isShipBoundCrew(mob));
     }
 
     public static final int TIME_TO_DISMOUNT_BOAT = 15;
@@ -187,5 +207,25 @@ public final class PlundererAICommon {
         double dx = target.getX() - (home.getX() + 0.5D);
         double dz = target.getZ() - (home.getZ() + 0.5D);
         return dx * dx + dz * dz <= (double) radius * radius;
+    }
+
+    /** Sight lost for this long (ticks) ends a sea chase. */
+    public static final int SEA_CHASE_LOST_TICKS = 200;
+
+    /**
+     * Owner rule: a crewman out after a target at sea keeps at it (it never heads back to the ship) until the target
+     * is too far from the ship, lost from sight, or unreachable (BoatPursuitGoal gave up: not closing in).
+     */
+    public static boolean seaChaseHolds(PlundererEntity mob) {
+        if (!hasSeaChaseTarget(mob)) return false;
+        if (mob.getTicksSinceTargetSeen() > SEA_CHASE_LOST_TICKS) return false;
+        return mob.level().getGameTime() >= mob.getSeaPursuitGiveUpUntil();
+    }
+
+    /** A live target at sea (swimming or in a boat) inside the keep leash: a sea chase, not a reason to head home. */
+    public static boolean hasSeaChaseTarget(PlundererEntity mob) {
+        LivingEntity target = mob.getTarget();
+        return target != null && target.isAlive() && (isAtSea(target) || target.isInWater())
+                && withinSeaLeash(mob, target, SEA_HUNT_LEASH_KEEP);
     }
 }

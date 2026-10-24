@@ -5,6 +5,7 @@
 package com.temog.contraband.content.plunderer.goal;
 
 import com.temog.contraband.content.plunderer.PlundererCannonsFeature;
+import com.temog.contraband.content.plunderer.PlundererEntity;
 import com.temog.contraband.content.plunderer.PlundererCannonsRegistry;
 import com.temog.contraband.core.cannon.BlockCannonAdapter;
 import com.temog.contraband.core.cannon.CannonClaimManager;
@@ -97,6 +98,7 @@ public class RestockCannonGoal extends Goal {
 
     @Override
     public boolean canUse() {
+        if (this.mob instanceof PlundererEntity rifleP && rifleP.isRifleTaskActive()) return false;   // exclusive gunner rifle task
         if (!PlundererCannonsFeature.isActive()) return false;
         if (this.mob.isPassenger()) return false;
         if (this.nextStartTick > 0) {
@@ -118,6 +120,13 @@ public class RestockCannonGoal extends Goal {
         }
 
         if (!ForgeEventFactory.getMobGriefingEvent(level, this.mob)) return false;
+
+        // Owner rule: refill only when the cannon it wants to use is empty. Not ambient (a freshly loaded ship's empty
+        // cannons are left alone): it needs a target a cannon should engage, and no loaded cannon to engage it with.
+        if (this.mob instanceof PlundererEntity p) {
+            var shotTarget = p.getTarget();
+            if (!UseCannonBlockGoal.wantsCannonFor(p, shotTarget) || UseCannonBlockGoal.hasUsableCannonFor(p, shotTarget)) return false;
+        }
 
         // C5 (Astra consult): the nearest eligible cannon may have no pile nearby while a farther one does
         // (LEAD-PLAN.md's own galleon note: 2 of 4 fixed cannons have no guaranteed nearby pile) - walk the
@@ -148,6 +157,7 @@ public class RestockCannonGoal extends Goal {
 
     @Override
     public boolean canContinueToUse() {
+        if (this.mob instanceof PlundererEntity rifleP && rifleP.isRifleTaskActive()) return false;   // exclusive gunner rifle task
         if (!PlundererCannonsFeature.isActive()) return false;
         if (this.mob.isPassenger()) return false;
         if (this.cannon == null || !this.cannon.isMountValid()) return false;
@@ -347,9 +357,13 @@ public class RestockCannonGoal extends Goal {
     private boolean isRestockableCannon(ServerLevel level, BlockPos pos) {
         if (!level.hasChunkAt(pos)) return false;
         BlockCannonAdapter candidate = BlockCannonAdapter.of(level, pos);
-        return candidate != null
-                && candidate.isMountValid()
-                && !candidate.isPlayerUsing()
+        if (candidate == null || !candidate.isMountValid()) return false;
+        // owner 2026-10-18: never load the across-deck gun for the current target (it could not fire at it anyway)
+        if (this.mob instanceof PlundererEntity p) {
+            var shotTarget = p.getTarget();
+            if (shotTarget != null && shotTarget.isAlive() && !UseCannonBlockGoal.facesTarget(p, candidate, shotTarget)) return false;
+        }
+        return !candidate.isPlayerUsing()
                 && CannonClaimManager.isAvailableTo(candidate.mountId(), this.mob)
                 && !MobCannonSupply.hasProjectile(candidate);
     }
