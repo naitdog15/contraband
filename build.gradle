@@ -223,6 +223,10 @@ dependencies {
     // the filename notminelegacy-1.0.0.jar is load-bearing. compileOnly: never bundled.
     compileOnly fg.deobf('local.runmods:notminelegacy:1.0.0')
 
+    // Concord (nml_concord): optional chat bridge (compat/ContrabandConcordBridge, guarded by ModList). Drop the
+    // jar into run/mods_raw as nml_concord-1.0.0.jar (filename is load-bearing). compileOnly: never bundled.
+    compileOnly fg.deobf('local.runmods:nml_concord:1.0.0')
+
     // Companion/sibling mod jars for in-dev testing, if any, go here as:
     //   compileOnly fg.deobf('local.runmods:<modid>:<version>')
     // after dropping the jar into run/mods_raw. See README.md.

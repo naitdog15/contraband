@@ -51,6 +51,14 @@ versionRange="[1.0.0,)"
 ordering="AFTER"
 side="BOTH"
 
+# Concord: optional chat bridge (compat/ContrabandConcordBridge, only loaded when present).
+[[dependencies.${mod_id}]]
+modId="nml_concord"
+mandatory=false
+versionRange="[0,)"
+ordering="AFTER"
+side="BOTH"
+
 # Optional pack mods. Their classes are never imported: content is resolved by registry id at
 # runtime (quark:gold_bars for the Galleon; ntrials breeze rod, wind charge and flag patterns).
 [[dependencies.${mod_id}]]

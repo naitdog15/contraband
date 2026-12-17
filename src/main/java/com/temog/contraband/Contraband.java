@@ -49,6 +49,7 @@ import net.minecraftforge.fml.DistExecutor;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
+import net.minecraftforge.fml.ModList;
 import net.minecraftforge.fml.loading.FMLEnvironment;
 import org.slf4j.Logger;
 
@@ -142,6 +143,14 @@ public class Contraband {
     }
 
     private static void commonSetup(final FMLCommonSetupEvent event) {
+        // Optional chat bridge: the bridge class is only ever loaded when nml_concord is present.
+        if (ModList.get().isLoaded("nml_concord")) {
+            event.enqueueWork(com.temog.contraband.compat.ContrabandConcordBridge::init);
+        }
+        // Optional structure-owner bridge: its own guard (NML, not Concord).
+        if (ModList.get().isLoaded("notminelegacy")) {
+            event.enqueueWork(com.temog.contraband.compat.ContrabandNmlBridge::init);
+        }
         LOGGER.info("[Contraband] Common setup complete");
     }
 
